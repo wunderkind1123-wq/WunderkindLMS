@@ -1,0 +1,105 @@
+# Demo nusxa — boshqa maktab rahbariga tizim imkoniyatlarini ko'rsatish uchun (2026-11-30).
+#
+# Asosiy tizimdan TO'LIQ ALOHIDA: o'z bazasi, o'z Redis'i, o'z JWT kaliti, o'z fayllari.
+# Haqiqiy ma'lumot yo'q — baza bo'sh holdan tools/seed_demo.py bilan to'qima ma'lumotga to'ldiriladi.
+# Telegram bot, AI (Gemini), chatbot SSO — sozlanmagan (tokenlar yo'q).
+#
+# Serverda:  /opt/schoollms-demo/  (.env shu yerda: DEMO_DB_PASSWORD, DEMO_APP_PASSWORD,
+#            DEMO_MIGRATOR_PASSWORD, DEMO_JWT_KEY)
+#   docker tag schoollms-backend:latest schoollms-backend:demo
+#   docker compose -p wkdemo -f docker-compose.yml up -d
+#   → https://demo.91.99.187.196.sslip.io  (asosiy Caddy orqali, deploy/Caddyfile)
+#
+# O'CHIRISH (muddat tugagach):
+#   docker compose -p wkdemo -f docker-compose.yml down -v && docker image rm schoollms-backend:demo
+#   va deploy/Caddyfile'dagi demo blokini olib tashlash.
+#
+# Servis nomlari ATAYLAB `demo-*`: backend asosiy tarmoqqa (schoollms_default) ham ulanadi,
+# `database`/`cache` nomi bo'lsa asosiy bazaga ulanib ketishi mumkin edi.
+
+services:
+  demo-db:
+    image: postgres:17-alpine
+    container_name: wkdemo-database
+    command: >
+      postgres -c shared_buffers=64MB -c effective_cache_size=128MB
+               -c work_mem=4MB -c max_connections=30
+    environment:
+      POSTGRES_DB: "schoollms"
+      POSTGRES_USER: "schoollms"
+      POSTGRES_PASSWORD: "${DEMO_DB_PASSWORD}"
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+      APP_DB_PASSWORD: "${DEMO_APP_PASSWORD}"
+      MIGRATOR_DB_PASSWORD: "${DEMO_MIGRATOR_PASSWORD}"
+      RO_DB_PASSWORD: ""
+    volumes:
+      - demo-pg:/var/lib/postgresql/data
+      - ./init-roles.sql:/docker-entrypoint-initdb.d/10-init-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U schoollms -d schoollms"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    mem_limit: 300m
+    restart: unless-stopped
+    networks: [demo]
+
+  demo-cache:
+    image: redis:7-alpine
+    container_name: wkdemo-cache
+    command: ["redis-server", "--maxmemory", "32mb", "--maxmemory-policy", "allkeys-lru"]
+    mem_limit: 64m
+    restart: unless-stopped
+    networks: [demo]
+
+  demo-backend:
+    image: schoollms-backend:demo
+    container_name: wkdemo-backend
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_URLS: "http://+:8080"
+      ConnectionStrings__Default: "Host=demo-db;Port=5432;Database=schoollms;Username=app_rw;Password=${DEMO_APP_PASSWORD};Maximum Pool Size=20"
+      ConnectionStrings__Migrator: "Host=demo-db;Port=5432;Database=schoollms;Username=schoollms_owner;Password=${DEMO_MIGRATOR_PASSWORD}"
+      ConnectionStrings__Redis: "demo-cache:6379"
+      ConnectionStrings__ReadOnly: ""
+      App__Host: ""
+      Tenancy__RootDomain: ""
+      Jwt__Key: "${DEMO_JWT_KEY}"
+      Gemini__ApiKey: ""
+      Chatbot__SsoKey: ""
+      Receipts__PublicBaseUrl: "https://demo.91.99.187.196.sslip.io"
+      Mcp__PublicBaseUrl: "https://demo.91.99.187.196.sslip.io"
+    ports:
+      - "127.0.0.1:8091:8080"   # faqat serverning o'zidan (seed skripti uchun)
+    volumes:
+      - demo-uploads:/app/uploads
+      - demo-keys:/app/keys
+    depends_on:
+      demo-db:
+        condition: service_healthy
+      demo-cache:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    mem_limit: 700m
+    restart: unless-stopped
+    networks:
+      demo: {}
+      main:
+        aliases: [demo-backend]
+
+networks:
+  demo: {}
+  main:
+    external: true
+    name: schoollms_default
+
+volumes:
+  demo-pg:
+  demo-uploads:
+  demo-keys:

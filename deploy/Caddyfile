@@ -68,6 +68,18 @@ https://chatbot.wunderkindedu.uz {
 	import chatbot
 }
 
+# DEMO NUSXA (2026-11-30, vaqtinchalik — 3–4 kun): boshqa maktab rahbariga ko'rsatish uchun.
+# To'qima ma'lumotli alohida stek: deploy/demo/docker-compose.yml. Cloudflare'siz, to'g'ridan-to'g'ri:
+# sslip.io nomi server IP'siga ochiladi, sertifikatni Caddy o'zi Let's Encrypt'dan oladi (TLS-ALPN, 443).
+# Demo stek to'xtatilsa bu manzil 502 qaytaradi; asosiy saytga ta'siri yo'q. O'chirishda shu blokni olib tashlang.
+demo.91.99.187.196.sslip.io {
+	encode zstd gzip
+	reverse_proxy demo-backend:8080 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
 # Cloudflare "Flexible" — origin HTTP.
 #
 # FAQAT CLOUDFLARE (va konteyner ichidagi healthcheck) kira oladi: IP orqali
