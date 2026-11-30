@@ -7,7 +7,8 @@ namespace SchoolLms.Tests;
 
 // ===========================================================================
 //  Ish reja — aniq dars sanasi (2026-11-13 talabi): "Sana" ustuni, Word jadvali,
-//  chorakdan tashqaridagi sana — xato, bayram / yakshanba — ogohlantirish.
+//  bayram / yakshanba / ta'til — ogohlantirish (2026-11-30 dan chorak/hafta sanadan aniqlanadi —
+//  batafsil CurriculumLenientUploadTests).
 //  Misol: M. Qosimova, ona tili, 2-chorak (09.11–26.12): 10.11 va 14.11 darslari
 //  ikkalasi ham 09.11 bo'lib saqlanardi; 29.12 dagi dars jimgina 21.12 ga surilardi.
 // ===========================================================================
@@ -78,16 +79,15 @@ public class CurriculumDatesTests
     }
 
     [Fact]
-    public void Chorakdan_tashqaridagi_sana_xato_suriladi_emas()
+    public void Chorak_tugagandan_keyingi_ta_til_kuni_ogohlantirish_sana_suriladi_emas()
     {
-        var (parsed, _) = CurriculumService.ParseRows([Header, ["1", "2", "8", "29.12", "", "Bayram oldi darsi", "1", "", ""]]);
-        var (_, errors, _) = CurriculumService.ResolveDates(parsed, Quarters, NoHolidays);
-        Assert.Equal("2-qator: 29.12 sanasi 2-chorakdan (09.11–26.12) tashqarida", Assert.Single(errors));
-
-        // without a quarter: a date in the holidays between quarters
-        (parsed, _) = CurriculumService.ParseRows([Header, ["1", "", "", "03.01", "", "Ta'tilda", "1", "", ""]]);
-        (_, errors, _) = CurriculumService.ResolveDates(parsed, Quarters, NoHolidays);
-        Assert.StartsWith("2-qator: 03.01 sanasi hech bir chorakka tushmaydi", Assert.Single(errors));
+        // 29.12 — 2-chorak (–26.12) tugagan, 3-chorak 11.01 dan: ta'til, eng yaqini 2-chorak
+        var (topics, errors, warnings) = Run([Header, ["1", "2", "7", "29.12", "", "Bayram oldi darsi", "1", "", ""]]);
+        Assert.Empty(errors);
+        Assert.Equal("2-qator: 29.12 — ta'til kuni, 2-chorakka qo'shildi", Assert.Single(warnings));
+        var t = Assert.Single(topics);
+        Assert.Equal(new DateOnly(2026, 12, 29), t.PlannedOn);
+        Assert.Equal((2, 7), (t.Quarter!.Value, t.Week!.Value));
     }
 
     [Fact]
@@ -216,6 +216,6 @@ public class CurriculumDatesTests
             doc.AddMainDocumentPart().Document = new Document(new Body(new Paragraph(new Run(new Text("Matn")))));
         ms.Position = 0;
         var (_, errors) = CurriculumService.Parse(ms, "reja.docx");
-        Assert.Equal("Word faylda «Mavzu» ustunli jadval topilmadi", Assert.Single(errors));
+        Assert.StartsWith("Word faylda «Mavzu» (Topic / Тема) ustunli jadval topilmadi", Assert.Single(errors));
     }
 }

@@ -94,16 +94,15 @@ public class CurriculumTeacherEditTests(ApiFixture fixture)
             var keys = (await teacher.GetFromJsonAsync<List<TeacherCurriculumKeyDto>>("/api/teacher/curriculum/options", Json))!;
             Assert.Contains(keys, k => k.SubjectId == subject.Id && k.Grade == 0 && k.PlanId == null);
 
-            // quarter, week and date are required; the week must match the date
+            // only topic and date are required; quarter/week come from the date, a wrong week is a warning
             var bad = await teacher.PostAsync("/api/teacher/curriculum/import?dryRun=true", Form(subject.Id,
-                ["1", "1", "", "11.11.2031", "", "Birinchi", "1", "", ""],
+                ["1", "", "", "11.11.2031", "", "Birinchi", "1", "", ""],
                 ["2", "1", "2", "", "", "Ikkinchi", "1", "", ""],
                 ["3", "1", "1", "18.11.2031", "", "Uchinchi", "1", "", ""]));
             Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
-            var errors = (await bad.Content.ReadFromJsonAsync<CurriculumImportResultDto>(Json))!.Errors;
-            Assert.Contains(errors, e => e.StartsWith("2-qator") && e.Contains("«Hafta»"));
-            Assert.Contains(errors, e => e.StartsWith("3-qator") && e.Contains("«Sana»"));
-            Assert.Contains(errors, e => e.StartsWith("4-qator") && e.Contains("2-haftasiga"));
+            var badResult = (await bad.Content.ReadFromJsonAsync<CurriculumImportResultDto>(Json))!;
+            Assert.Equal("3-qator (Ikkinchi): «Sana» to'ldirilmagan", Assert.Single(badResult.Errors));
+            Assert.Contains(badResult.Warnings, x => x.StartsWith("4-qator: hafta 1→2"));
 
             var ok = await teacher.PostAsync("/api/teacher/curriculum/import", Form(subject.Id,
                 ["1", "1", "1", "11.11.2031", "", "Birinchi", "1", "", ""],

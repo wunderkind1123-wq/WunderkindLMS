@@ -235,7 +235,7 @@ function UploadScreen({ keys, onBack, onSaved }) {
       <Card>
         <div className="space-y-3 px-4 py-3">
           <p className="text-[13px] text-slate-500">
-            Har bir mavzuda <b>Chorak</b>, <b>Hafta</b>, <b>Mavzu</b> va <b>Sana</b> bo'lishi shart, hafta sanaga mos kelsin.
+<b>Mavzu</b> va <b>Sana</b> majburiy, chorak va hafta avtomatik aniqlanadi.
           </p>
           <label className="block space-y-1">
             <span className="text-[13px] font-medium text-slate-600">Fan va sinf</span>
@@ -266,7 +266,7 @@ function UploadScreen({ keys, onBack, onSaved }) {
       {error && <Alert>{error}</Alert>}
       {result && result.errors.length > 0 && (
         <Alert>
-          <p className="font-semibold">Faylda kamchiliklar bor — tuzatib qayta yuklang:</p>
+          <p className="font-semibold">Xatolar ({result.errors.length}) — tuzatilmaguncha saqlab bo'lmaydi:</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {result.errors.slice(0, 40).map((e) => <li key={e}>{e}</li>)}
           </ul>
@@ -274,9 +274,9 @@ function UploadScreen({ keys, onBack, onSaved }) {
       )}
       {result && result.warnings?.length > 0 && (
         <Alert tone="warn">
-          <p className="font-semibold">Diqqat (saqlashga to'sqinlik qilmaydi):</p>
+          <p className="font-semibold">Ogohlantirishlar ({result.warnings.length}) — saqlashga to'sqinlik qilmaydi:</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
-            {result.warnings.slice(0, 20).map((w) => <li key={w}>{w}</li>)}
+            {result.warnings.slice(0, 40).map((w) => <li key={w}>{w}</li>)}
           </ul>
         </Alert>
       )}

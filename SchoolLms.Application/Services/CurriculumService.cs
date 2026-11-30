@@ -40,9 +40,10 @@ public static partial class CurriculumService
 
     /// <param name="Line">Fayldagi qator raqami (xabarlar uchun).</param>
     /// <param name="Date">Fayldagi "Sana" (xom); <see cref="ResolveDates"/> uni <paramref name="PlannedOn"/> ga aylantiradi.</param>
+    /// <param name="Notes">O'qishdagi ogohlantirishlar (tushunarsiz chorak/hafta) — <see cref="ResolveDates"/> ularni qaytaradi.</param>
     public sealed record ParsedTopic(
         int Order, int? Quarter, int? Week, string? Section, string Title, int Hours, string? Goal, string? Homework,
-        int Line = 0, PlanDate? Date = null, DateOnly? PlannedOn = null);
+        int Line = 0, PlanDate? Date = null, DateOnly? PlannedOn = null, IReadOnlyList<string>? Notes = null);
 
     private enum Col { Order, Quarter, Week, Date, Section, Title, Hours, Goal, Homework }
 
@@ -57,7 +58,7 @@ public static partial class CurriculumService
             return ([], [word ? "Word fayl o'qilmadi — .docx formatida saqlab qayta yuklang." : "Fayl o'qilmadi — .xlsx (Excel) formatida yuklang."]);
         }
         // Word'da ustunlar tartibi har xil — sarlavhasiz jadvalni o'qib bo'lmaydi
-        if (word && FindHeader(rows) < 0) return ([], ["Word faylda «Mavzu» ustunli jadval topilmadi"]);
+        if (word && FindHeader(rows) < 0) return ([], ["Word faylda «Mavzu» (Topic / Тема) ustunli jadval topilmadi — jadvalning birinchi qatorida ustun nomlari bo'lsin"]);
         return ParseRows(rows);
     }
 
@@ -108,20 +109,22 @@ public static partial class CurriculumService
             if (!seen.Add(order)) { errors.Add($"{line}-qator: {order}-raqam takrorlangan"); continue; }
             next = Math.Max(next, order + 1);
 
+            // Chorak va Hafta ixtiyoriy (sanadan aniqlanadi) — tushunarsiz qiymat rad etilmaydi, ogohlantiriladi
+            List<string>? notes = null;
             int? quarter = sectionQuarter;
             var qText = Get(Col.Quarter);
             if (qText.Length > 0)
             {
                 var qv = QuarterHeading(qText, requireWord: false) ?? (TryInt(qText, out var qi) ? qi : null);
-                if (qv is not (>= 1 and <= 4)) { errors.Add($"{line}-qator: «Chorak» 1–4 bo'lsin"); continue; }
-                quarter = qv;
+                if (qv is >= 1 and <= 4) quarter = qv;
+                else (notes ??= []).Add($"{line}-qator: «Chorak» tushunarsiz ({Cut(qText, 20)}) — sanadan aniqlanadi");
             }
             int? week = null;
             var wText = Get(Col.Week);
             if (wText.Length > 0)
             {
-                if (!TryInt(LeadingNumber(wText), out var w) || w is < 1 or > 20) { errors.Add($"{line}-qator: «Hafta» 1–20 bo'lsin (chorak ichidagi hafta)"); continue; }
-                week = w;
+                if (TryInt(LeadingNumber(wText), out var w) && w is >= 1 and <= 20) week = w;
+                else (notes ??= []).Add($"{line}-qator: «Hafta» tushunarsiz ({Cut(wText, 20)}) — sanadan aniqlanadi");
             }
             var hours = 1;
             var hText = Get(Col.Hours);
@@ -133,7 +136,7 @@ public static partial class CurriculumService
             { errors.Add($"{line}-qator: «Sana» noto'g'ri — {dText} (masalan: 10.11 yoki 10.11.2026)"); continue; }
 
             topics.Add(new ParsedTopic(order, quarter, week, Cut(Get(Col.Section), 300), title, hours,
-                Cut(Get(Col.Goal), 1000), Cut(Get(Col.Homework), 500), line, date));
+                Cut(Get(Col.Goal), 1000), Cut(Get(Col.Homework), 500), line, date, Notes: notes));
         }
         if (topics.Count == 0 && errors.Count == 0) errors.Add("Faylda birorta ham mavzu topilmadi");
         return ([.. topics.OrderBy(t => t.Order)], errors);
@@ -155,6 +158,8 @@ public static partial class CurriculumService
     /// <summary>
     /// Sarlavha qatori bo'lsa — ustun → indeks; aks holda null. "Mavzu" va yana kamida bitta
     /// tanish ustun shart, sof raqamli katak bo'lmasin (ma'lumot qatorida № / soat raqami bor).
+    /// Katta-kichik harf farqi yo'q; o'zbekcha (lotin/kirill), inglizcha va ruscha nomlar taniladi
+    /// (Mavzu/Topic/Theme/Тема, Sana/Date/Дата, Hafta/Week/Неделя, Soat/Hours/Часы, №/№ п/п).
     /// </summary>
     private static Dictionary<Col, int>? HeaderMap(string[] row)
     {
@@ -164,25 +169,31 @@ public static partial class CurriculumService
             var n = Norm(row[i] ?? "");
             if (System.Text.RegularExpressions.Regex.IsMatch(n, @"^\d+([.,]\d+)?$")) return null;
             if (n.Length == 0 || n.Length > 40) continue;
-            Col? c =
-                n is "№" or "no" or "n" or "#" or "t/r" or "t.r" or "tr" or "r/t" || n.StartsWith('№') ? Col.Order
-                : n.Contains("chorak") ? Col.Quarter
-                : n.Contains("hafta") ? Col.Week
-                : n.Contains("sana") ? (n.Contains("o'tilgan") || n.Contains("otilgan") || n.Contains("haqiqiy") || n.Contains("amalda") ? null : Col.Date)
-                : n.Contains("bo'lim") || n.Contains("bolim") || n.Contains("modul") || n == "bob" ? Col.Section
-                : n.Contains("maqsad") || n.Contains("natija") ? Col.Goal
-                : n.Contains("vazifa") ? Col.Homework
-                : n.Contains("soat") ? Col.Hours
-                : n.Contains("mavzu") ? Col.Title
-                : null;
-            if (c is { } col) map.TryAdd(col, i);
+            if (HeaderColumn(n) is { } col) map.TryAdd(col, i);
         }
         return map.ContainsKey(Col.Title) && map.Count >= 2 ? map : null;
     }
 
+    /// <summary>Normallashtirilgan sarlavha matni → ustun. Tartib muhim: "Тема раздела" — bo'lim, "Mavzu soati" — soat.</summary>
+    private static Col? HeaderColumn(string n)
+    {
+        bool Any(params string[] words) => words.Any(n.Contains);
+        if (n is "№" or "no" or "no." or "n" or "#" or "t/r" or "t.r" or "tr" or "r/t" or "п/п" || n.StartsWith('№')) return Col.Order;
+        if (Any("chorak", "чорак", "quarter", "четверт")) return Col.Quarter;
+        if (Any("hafta", "ҳафта", "хафта", "week", "недел")) return Col.Week;
+        if (Any("sana", "сана", "date", "дата", "срок"))
+            return Any("o'tilgan", "otilgan", "haqiqiy", "amalda", "фактич", "actual") ? null : Col.Date;
+        if (Any("bo'lim", "bolim", "modul", "бўлим", "булим", "раздел", "section", "unit", "module", "chapter") || n is "bob" or "глава") return Col.Section;
+        if (Any("maqsad", "natija", "мақсад", "цель", "результат", "goal", "objective", "outcome")) return Col.Goal;
+        if (Any("vazifa", "вазифа", "домашн", "homework")) return Col.Homework;
+        if (Any("soat", "соат", "hour", "часы", "часов", "кол-во час") || n == "час") return Col.Hours;
+        if (Any("mavzu", "мавзу", "topic", "theme", "тема", "subject matter")) return Col.Title;
+        return null;
+    }
+
     private static string Norm(string s) =>
         string.Join(' ', s.ToLowerInvariant().Replace('‘', '\'').Replace('’', '\'').Replace('ʻ', '\'').Replace('ʼ', '\'').Replace('`', '\'')
-            .Split(new[] { ' ', '\n', '\r', '\t' }, StringSplitOptions.RemoveEmptyEntries));
+            .Split(new[] { ' ', '\n', '\r', '\t', ' ' }, StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>
     /// "II chorak", "2-chorak" → 2. <paramref name="requireWord"/> = false (Chorak ustuni) — "2" va
@@ -232,10 +243,11 @@ public static partial class CurriculumService
 
     /// <summary>
     /// Fayldagi sanalarni aniq sanaga aylantiradi va tekshiradi. Sana bor mavzu: yil yozilmagan
-    /// bo'lsa — choraklardan topiladi; chorak ko'rsatilgan bo'lsa sana shu chorak ichida bo'lishi
-    /// SHART (aks holda xato), ko'rsatilmagan bo'lsa — sana tushgan chorak olinadi; hafta sanadan
-    /// hisoblanadi. Bayram yoki yakshanbaga tushgan dars — ogohlantirish (saqlashga to'sqinlik
-    /// qilmaydi). Sanasiz mavzu o'zgarmaydi (chorak + hafta bo'yicha hisoblanadi).
+    /// bo'lsa — choraklardan topiladi; chorak va hafta SANADAN olinadi — fayldagi chorak/hafta mos
+    /// kelmasa ogohlantirish ("11-qator: chorak 1→2"), rad etilmaydi. Choraklar oralig'idagi ta'til
+    /// kuni — ogohlantirish, eng yaqin chorakka qo'shiladi; o'quv yilidan tashqaridagi sana — xato.
+    /// Bayram yoki yakshanbaga tushgan dars — ogohlantirish (saqlashga to'sqinlik qilmaydi).
+    /// Sanasiz mavzu o'zgarmaydi (chorak + hafta bo'yicha hisoblanadi).
     /// </summary>
     public static (List<ParsedTopic> Topics, List<string> Errors, List<string> Warnings) ResolveDates(
         IReadOnlyList<ParsedTopic> topics,
@@ -250,6 +262,7 @@ public static partial class CurriculumService
 
         foreach (var t in topics.OrderBy(t => t.Line).ThenBy(t => t.Order))
         {
+            if (t.Notes is { } notes) warnings.AddRange(notes);
             var given = t.Quarter is { } gq ? quarters.FirstOrDefault(x => x.Quarter == gq) : default;
             if (t.Date is not { } pd)
             {
@@ -303,30 +316,25 @@ public static partial class CurriculumService
             var week = t.Week;
             if (quarters.Count > 0)
             {
-                if (given != default)
+                // chorak va hafta — SANADAN; fayldagi qiymat mos kelmasa faqat ogohlantirish
+                var inQ = quarters.FirstOrDefault(q => date >= q.Start && date <= q.End);
+                if (inQ == default)
                 {
-                    if (date < given.Start || date > given.End)
+                    if (date < yStart || date > yEnd)
                     {
-                        errors.Add($"{t.Line}-qator: {Short(date)} sanasi {given.Quarter}-chorakdan ({Short(given.Start)}–{Short(given.End)}) tashqarida");
+                        errors.Add($"{t.Line}-qator: {Short(date)} sanasi o'quv yilidan ({Short(yStart!.Value)}–{Short(yEnd!.Value)}) tashqarida");
                         continue;
                     }
+                    // choraklar oralig'idagi ta'til — eng yaqin chorakka qo'shiladi
+                    inQ = quarters.OrderBy(q => q.Quarter).MinBy(q => date < q.Start ? q.Start.DayNumber - date.DayNumber : date.DayNumber - q.End.DayNumber);
+                    warnings.Add($"{t.Line}-qator: {Short(date)} — ta'til kuni, {inQ.Quarter}-chorakka qo'shildi");
                 }
-                else
-                {
-                    var inQ = quarters.FirstOrDefault(q => date >= q.Start && date <= q.End);
-                    if (inQ == default)
-                    {
-                        errors.Add($"{t.Line}-qator: {Short(date)} sanasi hech bir chorakka tushmaydi ("
-                            + string.Join(", ", quarters.OrderBy(q => q.Quarter).Select(q => $"{q.Quarter}-chorak {Short(q.Start)}–{Short(q.End)}")) + ")");
-                        continue;
-                    }
-                    given = inQ;
-                }
-                if (given != default)
-                {
-                    quarter = given.Quarter;
-                    week = WeekOf(given.Start, given.End, date);
-                }
+                if (t.Quarter is { } fileQuarter && fileQuarter != inQ.Quarter)
+                    warnings.Add($"{t.Line}-qator: chorak {fileQuarter}→{inQ.Quarter} ({Short(date)} sanasi {inQ.Quarter}-chorakda)");
+                quarter = inQ.Quarter;
+                week = WeekOf(inQ.Start, inQ.End, date);
+                if (t.Week is { } fileWeek && fileWeek != week)
+                    warnings.Add($"{t.Line}-qator: hafta {fileWeek}→{week} ({Short(date)} sanasi {quarter}-chorakning {week}-haftasida)");
             }
 
             if (holidays.TryGetValue(date, out var holiday))
@@ -399,17 +407,17 @@ public static partial class CurriculumService
         var guide = new List<IReadOnlyList<string>>
         {
             new[] { "№", "Mavzuning tartib raqami (1, 2, 3 …). Qayta yuklaganda shu raqam bo'yicha «o'tildi» belgilari saqlanadi." },
-            new[] { "Chorak", "1–4. Hisobotdagi «chorak bo'yicha reja» va «rejadan orqada/oldinda» shundan hisoblanadi. Sana yozilsa, bo'sh qoldirsa ham bo'ladi — sanadan topiladi." },
-            new[] { "Hafta", "Chorak ichidagi hafta raqami (1 dan). Sana yozilsa — sanadan avtomatik hisoblanadi. Ikkalasi ham bo'sh qolsa — mavzu chorak bo'ylab teng taqsimlanadi." },
-            new[] { "Sana", "Ixtiyoriy. Darsning aniq sanasi: 10.11, 1.09 yoki 10.11.2026 (yil yozilmasa — chorak sanalaridan aniqlanadi). Sana chorakdan tashqarida bo'lsa fayl qabul qilinmaydi; bayram kuni yoki yakshanba bo'lsa — ogohlantirish chiqadi. Excel sanani o'zgartirib yubormasligi uchun ustunni «Matn» (Text) formatida qoldiring." },
+            new[] { "Chorak", "Ixtiyoriy — sanadan avtomatik aniqlanadi. Yozilgan chorak sanaga mos kelmasa, sanadagi chorak olinadi va ogohlantirish chiqadi." },
+            new[] { "Hafta", "Ixtiyoriy — sanadan avtomatik hisoblanadi (chorak ichidagi hafta). Yozilgan hafta sanaga mos kelmasa — faqat ogohlantirish." },
+            new[] { "Sana", "MAJBURIY (ustoz yuklaganda). Darsning aniq sanasi: 10.11, 1.09 yoki 10.11.2026 (yil yozilmasa — o'quv yilidan aniqlanadi). Ta'til, bayram yoki yakshanbaga tushsa — ogohlantirish; o'quv yilidan tashqarida bo'lsa — xato. Excel sanani o'zgartirib yubormasligi uchun ustunni «Matn» (Text) formatida qoldiring." },
             new[] { "Bo'lim (modul)", "Ixtiyoriy. Bir nechta mavzuni birlashtiruvchi bo'lim nomi." },
             new[] { "Mavzu", "MAJBURIY. Darsda o'tiladigan mavzu — o'qituvchi darsda ishlatadigan to'liq nomi bilan." },
             new[] { "Soat", "Shu mavzuga ajratilgan dars soni (sukut — 1). Tugash muddati prognozi soat bo'yicha hisoblanadi." },
             new[] { "Maqsad / kutilgan natija", "Mavzu oxirida o'quvchi nimani bila olishi kerak. Monitoring testi savollari shu mavzuga bog'lanadi." },
             new[] { "Uy vazifasi", "Ixtiyoriy." },
             new[] { "", "" },
-            new[] { "Qoidalar", "Birinchi qator — sarlavha (ustunlar nomi bo'yicha topiladi, tartibi muhim emas). Har mavzu alohida qatorda. Bitta fan va bitta sinf darajasi (yoki yo'nalish) uchun bitta fayl." },
-            new[] { "", "Word (.docx) ish rejani ham yuklash mumkin: jadvalda «Mavzu» ustuni bo'lsin; «№», «Soat», «Sana», «Chorak» ustunlari bo'lsa ular ham olinadi." },
+            new[] { "Qoidalar", "Mavzu va Sana majburiy, chorak va hafta avtomatik aniqlanadi. Birinchi qator — sarlavha (ustunlar nomi bo'yicha topiladi, katta-kichik harf va tartib muhim emas; Topic/Тема, Date/Дата, Week/Неделя, Hours/Часы ham bo'ladi). Har mavzu alohida qatorda. Bitta fan va bitta sinf darajasi (yoki yo'nalish) uchun bitta fayl." },
+            new[] { "", "Word (.docx) ish rejani ham yuklash mumkin: jadvalda «Mavzu» (Topic / Тема) ustuni bo'lsin; «№», «Soat», «Sana», «Chorak» ustunlari bo'lsa ular ham olinadi." },
             new[] { "", "Reja butun o'quv yili uchun to'liq bo'lsin: tizim o'tilgan va qolgan mavzularni, tugash sanasini shundan hisoblaydi." },
         };
         return ExcelExport.Build(

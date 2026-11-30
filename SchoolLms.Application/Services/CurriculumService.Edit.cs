@@ -12,8 +12,8 @@ namespace SchoolLms.Application.Services;
 //  mavzu / sana bo'lishi kerak. Ustozlarga o'z ish rejalarini edit qilish — dars holatidan kelib
 //  chiqib o'zgartirish imkoni bo'lsin."
 //
-//  * To'liqlik (ustoz yuklagan fayl): har mavzuda Chorak, Hafta, Mavzu va Sana bo'lishi SHART, hafta
-//    sanaga mos kelishi shart — aks holda fayl qabul qilinmaydi (qator raqami bilan xato).
+//  * To'liqlik (ustoz yuklagan fayl): har mavzuda faqat Mavzu va Sana SHART (2026-11-30 soddalashtirildi);
+//    chorak va hafta sanadan aniqlanadi, fayldagisi mos kelmasa — ogohlantirish, rad etilmaydi.
 //  * Tahrir: mavzu qo'shish / o'zgartirish / o'chirish. Sana majburiy; chorak va hafta sanadan.
 //  * "Dars bo'lmadi" (ShiftAsync): shu mavzudan boshlab har mavzu keyingisining sanasini oladi,
 //    oxirgisi — jadval bo'yicha keyingi dars kuniga. Belgilar ("o'tildi") o'zgarmaydi.
@@ -22,27 +22,16 @@ namespace SchoolLms.Application.Services;
 public static partial class CurriculumService
 {
     /// <summary>
-    /// Ustoz faylining to'liqligi: <paramref name="parsed"/> — fayldagi xom qiymatlar,
-    /// <paramref name="resolved"/> — sanadan hisoblangan chorak/hafta (<see cref="ResolveDates"/>).
+    /// Ustoz faylining to'liqligi: har mavzuda «Sana» bo'lishi shart («Mavzu» bo'shligi o'qishda
+    /// tekshiriladi). Chorak va hafta sanadan aniqlanadi (<see cref="ResolveDates"/>), mos kelmasa —
+    /// faqat ogohlantirish.
     /// </summary>
-    public static List<string> CompletenessErrors(IReadOnlyList<ParsedTopic> parsed, IReadOnlyList<ParsedTopic> resolved)
+    public static List<string> CompletenessErrors(IReadOnlyList<ParsedTopic> parsed)
     {
         var errors = new List<string>();
-        var byLine = resolved.GroupBy(t => t.Line).ToDictionary(g => g.Key, g => g.First());
         foreach (var p in parsed.OrderBy(t => t.Line))
-        {
-            var missing = new List<string>();
-            if (p.Quarter is null) missing.Add("«Chorak»");
-            if (p.Week is null) missing.Add("«Hafta»");
-            if (p.Date is null) missing.Add("«Sana»");
-            if (missing.Count > 0)
-            {
-                errors.Add($"{p.Line}-qator ({Clip(p.Title)}): {string.Join(", ", missing)} to'ldirilmagan");
-                continue;
-            }
-            if (byLine.TryGetValue(p.Line, out var r) && r.PlannedOn is { } d && r.Week is { } week && week != p.Week)
-                errors.Add($"{p.Line}-qator: {Short(d)} sanasi {r.Quarter}-chorakning {week}-haftasiga tushadi, «Hafta» ustunida esa {p.Week}");
-        }
+            if (p.Date is null)
+                errors.Add($"{p.Line}-qator ({Clip(p.Title)}): «Sana» to'ldirilmagan");
         return errors;
 
         static string Clip(string s) => s.Length > 40 ? s[..40] + "…" : s;

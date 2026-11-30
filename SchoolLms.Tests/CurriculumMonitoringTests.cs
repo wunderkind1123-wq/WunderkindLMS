@@ -189,12 +189,12 @@ public class CurriculumMonitoringTests(ApiFixture fixture)
         using var admin = await fixture.Api.ClientAsAsync(Roles.Staff, "curriculum");
         await WithQuartersAsync(async () =>
         {
-            // 29.12 is past the end of quarter 2 → the whole file is rejected, with the row number
+            // only two quarters here, so 29.12 is past the end of the academic year → the file is rejected, with the row number
             var late = await admin.PostAsync("/api/admin/curriculum/plans/import?dryRun=true", PlanForm(XlsxWithDates(
                 ["1", "2", "1", "10.11", "", "Ot", "1", "", ""],
                 ["2", "2", "8", "29.12", "", "Bayram oldi", "1", "", ""]), w.Subject.Id, w.Grade));
             Assert.Equal(HttpStatusCode.BadRequest, late.StatusCode);
-            Assert.Equal("3-qator: 29.12 sanasi 2-chorakdan (09.11–26.12) tashqarida",
+            Assert.Equal("3-qator: 29.12 sanasi o'quv yilidan (02.09–26.12) tashqarida",
                 Assert.Single((await late.Content.ReadFromJsonAsync<CurriculumImportResultDto>(Json))!.Errors));
 
             var file = XlsxWithDates(

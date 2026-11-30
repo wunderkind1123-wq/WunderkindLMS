@@ -55,7 +55,7 @@ qilish — dars holatidan kelib chiqib o'zgartirish imkoni bo'lsin … oldinda y
 | Question (asked 2026-11-18) | Answer |
 |---|---|
 | Approval by o'quv bo'limi | **None** — the teacher's upload is live at once; o'quv bo'limi sees it under Ish rejalar and can change or delete it |
-| Required columns | **All four**: every topic has Chorak, Hafta, Mavzu and Sana, and the week must match the date — otherwise the file is refused with the row and what is missing |
+| Required columns | ~~All four~~ → **Mavzu and Sana only** (simplified 2026-11-30 — teachers had to re-upload too often). Quarter and week come from the date; a Chorak/Hafta in the file that disagrees is a warning ("11-qator: chorak 1→2"), never a refusal. A date in the vacation between quarters is a warning and joins the nearest quarter; a date outside the academic year stays an error. Headers match case-insensitively with synonyms (Mavzu/Topic/Theme/Тема, Sana/Date/Дата, Hafta/Week/Неделя, Soat/Hours/Часы, №/№ п/п), Excel and Word alike. Only errors block "Saqlash" |
 | What the teacher edits | **Everything + shift**: title, date (quarter/week follow from it), hours, section, goal, homework; add (after any topic) and delete; "Dars bo'lmadi" shifts the topic and every later one by one lesson |
 
 - Teacher API (`/api/teacher/curriculum`): `GET options` (subject + grade/track pairs from the timetable, with
