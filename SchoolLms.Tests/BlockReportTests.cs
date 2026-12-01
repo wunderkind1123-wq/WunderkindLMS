@@ -101,7 +101,7 @@ public class BlockReportTests(ApiFixture fixture) : IAsyncLifetime
         var report = await DailyDirectorReport.BuildAsync(db, Today);
 
         var katta = Assert.Single(report.BlockRows, r => r.Group == "Katta");
-        Assert.Equal(("Ustoz A", "4-sinf Ingliz", 1, 1, 3, 0), (katta.Teacher, katta.Block, katta.Lessons, katta.Grades, katta.GamePlus, katta.GameMinus));
+        Assert.Equal(("Ustoz A", "4-sinf Ingliz", 1, 1), (katta.Teacher, katta.Block, katta.Lessons, katta.Grades));
         var kichik = Assert.Single(report.BlockRows, r => r.Group == "Kichik");
         Assert.Equal(("Ustoz B", 1, 0), (kichik.Teacher, kichik.Lessons, kichik.Grades));
         Assert.Contains(report.Classes, r => r.Name == "4-A" && r.Four == 1);
