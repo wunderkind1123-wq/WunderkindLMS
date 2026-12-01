@@ -172,7 +172,7 @@ public class TeacherPortalController(
                     x.Rank, x.Row.StudentId, x.Row.FullName, x.Row.ClassName,
                     x.Row.Grades, x.Row.GradeCount, x.Row.IsTrack, x.Row.Interim, x.Row.InterimCount,
                     x.Row.Attendance, x.Row.Lessons, x.Row.Absent, x.Row.MonthlyTest, x.Row.MonthlyCount,
-                    x.Row.Behaviour, x.Row.ManualPoints, x.Row.Base, x.Row.Total,
+                    x.Row.Behaviour, x.Row.ManualPoints, x.Row.Base, x.Row.Total, x.Row.IsNew, x.Row.DaysIn,
                 }),
             };
         }

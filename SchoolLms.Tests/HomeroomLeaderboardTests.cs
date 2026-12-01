@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using SchoolLms.Application.Services;
 using SchoolLms.Domain;
 using SchoolLms.Infrastructure.Auth;
 using SchoolLms.Tests.Fixtures;
@@ -35,12 +36,19 @@ public class HomeroomLeaderboardTests(ApiFixture fixture)
         Assert.Equal("class", cls.GetProperty("kind").GetString());
         Assert.Equal(w.LedClass, cls.GetProperty("name").GetString());
         var clsRows = cls.GetProperty("rows").EnumerateArray().ToList();
-        // Ali and Bobur — not the archived pupil, not the other class.
-        Assert.Equal(2, cls.GetProperty("count").GetInt32());
-        Assert.Equal([w.Bobur, w.Ali], clsRows.Select(r => r.GetProperty("studentId").GetString()).ToArray());
+        // Ali, Bobur and the newcomer — not the archived pupil, not the other class.
+        Assert.Equal(3, cls.GetProperty("count").GetInt32());
+        Assert.Equal([w.Bobur, w.Ali, w.Newcomer], clsRows.Select(r => r.GetProperty("studentId").GetString()).ToArray());
         // Bobur leads by the hand-added 50 points; the place is inside the class.
         Assert.Equal(1, clsRows[0].GetProperty("rank").GetInt32());
         Assert.Equal(50, clsRows[0].GetProperty("manualPoints").GetInt32());
+        Assert.Equal(2, clsRows[1].GetProperty("rank").GetInt32());
+        // The newcomer (enrolled today, three 5s and 100 points) has the highest total, but no place:
+        // listed last, marked new (client, 2026-12-01).
+        Assert.Equal(JsonValueKind.Null, clsRows[2].GetProperty("rank").ValueKind);
+        Assert.True(clsRows[2].GetProperty("isNew").GetBoolean());
+        Assert.True(clsRows[2].GetProperty("total").GetDouble() > clsRows[0].GetProperty("total").GetDouble());
+        Assert.False(clsRows[0].GetProperty("isNew").GetBoolean());
         // The parts are there for every pupil.
         foreach (var part in new[] { "grades", "attendance", "monthlyTest", "behaviour", "base", "total" })
             Assert.True(clsRows[1].TryGetProperty(part, out _), part);
@@ -77,7 +85,7 @@ public class HomeroomLeaderboardTests(ApiFixture fixture)
     }
 
     private sealed record World(HttpClient Teacher, string LedClass, string TrackName,
-        string Ali, string Bobur, string Doniyor, string Archived, string Stranger);
+        string Ali, string Bobur, string Doniyor, string Archived, string Stranger, string Newcomer);
 
     private async Task<(string TeacherId, HttpClient Client)> TeacherAsync()
     {
@@ -103,13 +111,26 @@ public class HomeroomLeaderboardTests(ApiFixture fixture)
         archived.IsArchived = true;
         var doniyor = Pupil($"Doniyor {tag}", other.Name);
         var stranger = Pupil($"Begona {tag}", other.Name);
+        var newcomer = Pupil($"Yangi {tag}", led.Name);
 
         await fixture.Api.WithDbAsync(async db =>
         {
+            // Marks on the last day of the leaderboard year: ten 4s for Ali and Bobur (enough for a place),
+            // three 5s for the pupil who came that day.
+            var (_, last) = await LeaderboardService.YearAsync(db, AppClock.Today);
+            var day = last.ToString("yyyy-MM-dd");
+            newcomer.EnrollmentDate = day;
+            JournalEntry Mark(Student s, int period, int grade) => new()
+            {
+                ClassId = led.Id, SubjectId = $"subj-{tag}", Quarter = 1, StudentId = s.Id, Date = day, Period = period, Grade = grade,
+            };
+            db.JournalEntries.AddRange(Enumerable.Range(1, 10).SelectMany(p => new[] { Mark(ali, p, 4), Mark(bobur, p, 4) }));
+            db.JournalEntries.AddRange(Enumerable.Range(1, 3).Select(p => Mark(newcomer, p, 5)));
+
             var createdBy = await db.Teachers.Where(t => t.Id == teacherId).Select(t => t.UserId!).SingleAsync();
             track.CreatedBy = createdBy;
             db.Classes.AddRange(led, other);
-            db.Students.AddRange(ali, bobur, archived, doniyor, stranger);
+            db.Students.AddRange(ali, bobur, archived, doniyor, stranger, newcomer);
             db.StudyGroups.Add(track);
             await db.SaveChangesAsync();
 
@@ -125,10 +146,15 @@ public class HomeroomLeaderboardTests(ApiFixture fixture)
                 StudentId = bobur.Id, ReasonName = "Olimpiada", Points = 50, Date = AppClock.Today,
                 CreatedBy = "test", CreatedAt = AppClock.NowInstant,
             });
+            db.LeaderboardAwards.Add(new LeaderboardAward
+            {
+                StudentId = newcomer.Id, ReasonName = "Olimpiada", Points = 100, Date = AppClock.Today,
+                CreatedBy = "test", CreatedAt = AppClock.NowInstant,
+            });
             await db.SaveChangesAsync();
         });
 
-        return new World(client, led.Name, track.Name, ali.Id, bobur.Id, doniyor.Id, archived.Id, stranger.Id);
+        return new World(client, led.Name, track.Name, ali.Id, bobur.Id, doniyor.Id, archived.Id, stranger.Id, newcomer.Id);
     }
 
     private static Student Pupil(string fullName, string className)

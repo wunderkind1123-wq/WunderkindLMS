@@ -98,7 +98,7 @@ export function LeaderboardPage() {
     return q ? list.filter((r) => r.fullName.toLowerCase().includes(q) || r.className.toLowerCase().includes(q)) : list
   }, [data, search])
 
-  const top = (data?.rows ?? []).slice(0, 3)
+  const top = (data?.rows ?? []).filter((r) => r.rank != null).slice(0, 3)
   const reload = useCallback(() => setReloadKey((k) => k + 1), [])
 
   return (
@@ -248,7 +248,9 @@ function Formula({ data }: { data: LeaderboardData }) {
       <span>
         Ball (0–100) = baholar {w.grades}% (yo'nalish o'quvchisida — oraliq testlar o'rtacha foizi) · davomat {w.attendance}% · oylik test {w.monthly}% (blok testlar ham) · gamifikatsiya{' '}
         {w.behaviour}% ({w.behaviourFull} ball — to'liq). Ma'lumoti yo'q qism hisobga olinmaydi, uning ulushi qolganlariga
-        bo'linadi. Jami = ball + qo'shimcha ballar.
+        bo'linadi. Kam baho sinf o'rtachasiga tortiladi. Jami = ball + qo'shimcha ballar. Maktabda{' '}
+        {data.newcomer.minDays} kundan kam yoki {data.newcomer.minMarks} tadan kam bahosi bor o'quvchi «yangi» — o'rin
+        olmaydi.
       </span>
     </p>
   )
@@ -284,20 +286,29 @@ function BoardTable({ rows, onAward }: { rows: LeaderboardRow[]; onAward: (r: Le
             {rows.map((r) => (
               <tr key={r.studentId} className="hover:bg-slate-50/60">
                 <td className="px-4 py-3">
-                  <span
-                    className={cn(
-                      'inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-semibold',
-                      r.rank === 1
-                        ? 'bg-amber-400 text-white'
-                        : r.rank === 2
-                          ? 'bg-slate-400 text-white'
-                          : r.rank === 3
-                            ? 'bg-orange-400 text-white'
-                            : 'bg-slate-100 text-slate-500',
-                    )}
-                  >
-                    {r.rank}
-                  </span>
+                  {r.rank == null ? (
+                    <span
+                      className="inline-flex h-7 items-center justify-center rounded-full bg-sky-50 px-2 text-[11px] font-semibold text-sky-600"
+                      title={`Maktabda ${r.daysIn} kun, ${r.gradeCount} ta baho — hali o'rin olmaydi`}
+                    >
+                      Yangi
+                    </span>
+                  ) : (
+                    <span
+                      className={cn(
+                        'inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-xs font-semibold',
+                        r.rank === 1
+                          ? 'bg-amber-400 text-white'
+                          : r.rank === 2
+                            ? 'bg-slate-400 text-white'
+                            : r.rank === 3
+                              ? 'bg-orange-400 text-white'
+                              : 'bg-slate-100 text-slate-500',
+                      )}
+                    >
+                      {r.rank}
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 font-medium text-slate-800">{r.fullName}</td>
                 <td className="px-4 py-3 text-slate-500">{r.className || '—'}</td>
@@ -307,7 +318,10 @@ function BoardTable({ rows, onAward }: { rows: LeaderboardRow[]; onAward: (r: Le
                     <span className="ml-1 text-[10px] font-medium uppercase text-slate-400">oraliq</span>
                   </td>
                 ) : (
-                  <td className="px-4 py-3 text-right" title={`${r.gradeCount} ta baho`}>
+                  <td
+                    className="px-4 py-3 text-right"
+                    title={`${r.gradeCount} ta baho · hisobda: ${fmt(r.gradesScore, 2)} (sinf o'rtachasiga tortilgan)`}
+                  >
                     {fmt(r.grades, 2)}
                   </td>
                 )}

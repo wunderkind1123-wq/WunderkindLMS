@@ -152,6 +152,13 @@ function Ranking({ scope }) {
 }
 
 function RankBadge({ rank }) {
+  // Yangi o'quvchi (2 haftadan kam yoki 10 tadan kam baho) o'rin olmaydi (2026-12-01).
+  if (rank == null)
+    return (
+      <span className="flex h-8 shrink-0 items-center justify-center rounded-full bg-sky-50 px-2 text-[11px] font-bold text-sky-600">
+        Yangi
+      </span>
+    )
   const tone =
     rank === 1
       ? 'bg-amber-400 text-white'

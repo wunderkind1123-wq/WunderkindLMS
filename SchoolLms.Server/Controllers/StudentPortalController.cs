@@ -533,7 +533,7 @@ public class StudentPortalController(
             return new
             {
                 Kind = kind, Id = id, Name = name, Count = ranked.Count, MyRank = mine.Row is null ? (int?)null : mine.Rank,
-                Rows = ranked.Select(x => new { x.Rank, x.Row.FullName, x.Row.ClassName, x.Row.Total, IsMe = x.Row.StudentId == s.Id }),
+                Rows = ranked.Select(x => new { x.Rank, x.Row.FullName, x.Row.ClassName, x.Row.Total, x.Row.IsNew, IsMe = x.Row.StudentId == s.Id }),
             };
         }
 
@@ -555,7 +555,7 @@ public class StudentPortalController(
             Me = new
             {
                 me.Grades, me.GradeCount, me.IsTrack, me.Interim, me.InterimCount, me.Attendance, me.Lessons, me.Absent,
-                me.MonthlyTest, me.MonthlyCount, me.Behaviour, me.ManualPoints, me.Base, me.Total,
+                me.MonthlyTest, me.MonthlyCount, me.Behaviour, me.ManualPoints, me.Base, me.Total, me.IsNew, me.DaysIn,
             },
             Scopes = scopes,
         });
