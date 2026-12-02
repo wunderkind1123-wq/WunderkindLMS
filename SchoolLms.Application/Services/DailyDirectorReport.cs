@@ -21,8 +21,12 @@ namespace SchoolLms.Application.Services;
 //      a lesson conducted outside the timetable is listed too, as conducted;
 //    · the marks of the day (journal_entries.date = the day, grade set), per lesson, per teacher and per
 //      class, with the 5/4/3/2 split;
-//    · the gamification entries made that day (discipline_points.created_at on the day): who gave them,
-//      to which class, for what, plus and minus. Attendance-reason points are automatic — left out.
+//    · per teacher, whether they gave gamification points that day (discipline_points.created_at) —
+//      only the count: the entries themselves left the report on 2026-12-01 ("gamifikatsiya bo'yicha
+//      hisobot shart emas");
+//    · the director's control list (2026-12-01, "Raqamlashtirish") — DailyDirectorReport.Control.cs:
+//      substitutions and lessons left empty, teachers late / not arrived, grade spread and pupils with
+//      no mark in WindowDays days, today's «2»s, ish reja lag, the track groups' weekly oraliq test.
 //
 //  WHOSE GROUPS: classes, track groups always, other study groups only when group lessons are on —
 //  LessonRoster.GroupScopeAsync, the same scope as the teacher report.
@@ -50,16 +54,21 @@ public static class DailyLessonState
 }
 
 /// <summary>One teacher's day.</summary>
+/// <param name="NoTopic">Held lessons (conducted or attendance taken) with no topic written.</param>
+/// <param name="GradableHeld">Held lessons outside track groups — those get marks (track groups do not).</param>
+/// <param name="GameEntries">Gamification entries the teacher made today.</param>
 public sealed record DailyTeacherRow(
     string? TeacherId, string Name, int Lessons, int Conducted, int Marked, int Missed,
-    int WithTopic, int Grades, double? Average, int GamePlus, int GameMinus, int GameEntries)
+    int WithTopic, int Grades, double? Average, int GameEntries, int NoTopic = 0, int GradableHeld = 0)
 {
+    public int Held => Conducted + Marked;
+
     /// <summary>Had lessons but conducted none, gave no mark and no point.</summary>
     public bool Idle => Lessons > 0 && Conducted == 0 && Grades == 0 && GameEntries == 0;
 }
 
 /// <summary>One class's (or track group's) marks of the day.</summary>
-public sealed record DailyClassRow(string Name, int Five, int Four, int Three, int Two, int GamePlus, int GameMinus)
+public sealed record DailyClassRow(string Name, int Five, int Four, int Three, int Two)
 {
     public int Grades => Five + Four + Three + Two;
     public double? Average => Grades == 0 ? null : Math.Round((5.0 * Five + 4.0 * Four + 3.0 * Three + 2.0 * Two) / Grades, 2);
@@ -69,11 +78,7 @@ public sealed record DailyClassRow(string Name, int Five, int Four, int Three, i
 /// Blok guruhi (docs/modules/blocks.md, TZ 6.5): ustoz bo'yicha har guruh alohida qator — darslar, qo'yilgan
 /// baholar soni va gamifikatsiya ballari.
 /// </summary>
-public sealed record DailyBlockGroupRow(
-    string Teacher, string Block, string Group, int Lessons, int Grades, double? Average, int GamePlus, int GameMinus);
-
-/// <summary>One gamification entry of the day.</summary>
-public sealed record DailyGameEntry(string Time, string Author, string Student, string ClassName, string Reason, int Points);
+public sealed record DailyBlockGroupRow(string Teacher, string Block, string Group, int Lessons, int Grades, double? Average);
 
 /// <summary>Everything the daily PDF prints.</summary>
 public sealed record DailyDirectorReportModel(
@@ -83,11 +88,23 @@ public sealed record DailyDirectorReportModel(
     List<DailyLesson> Lessons,
     List<DailyTeacherRow> Teachers,
     List<DailyClassRow> Classes,
-    List<DailyGameEntry> Game,
-    List<DailyBlockGroupRow>? BlockGroups = null)
+    List<DailyBlockGroupRow>? BlockGroups = null,
+    DailyControl? Control = null)
 {
     /// <summary>Blok guruhlari qatorlari (blok bo'lmasa — bo'sh).</summary>
     public List<DailyBlockGroupRow> BlockRows => BlockGroups ?? [];
+
+    /// <summary>The control sections (DailyDirectorReport.Control.cs).</summary>
+    public DailyControl Ctl => Control ?? DailyControl.Empty;
+
+    /// <summary>Held lessons with no topic, all teachers.</summary>
+    public int NoTopic => Teachers.Sum(t => t.NoTopic);
+
+    /// <summary>Teachers who held lessons that get marks, and gave none today.</summary>
+    public List<DailyTeacherRow> NoGrades => [.. Teachers.Where(t => t.TeacherId != null && t.GradableHeld > 0 && t.Grades == 0)];
+
+    /// <summary>Teachers who held lessons and gave no gamification point today.</summary>
+    public List<DailyTeacherRow> NoPoints => [.. Teachers.Where(t => t.TeacherId != null && t.Held > 0 && t.GameEntries == 0)];
 
     public int Planned => Lessons.Count;
     public int Conducted => Lessons.Count(l => l.State == DailyLessonState.Conducted);
@@ -102,13 +119,10 @@ public sealed record DailyDirectorReportModel(
     public double? GradeAverage => GradeCount == 0
         ? null
         : Math.Round(Classes.Sum(c => 5.0 * c.Five + 4.0 * c.Four + 3.0 * c.Three + 2.0 * c.Two) / GradeCount, 2);
-
-    public int GamePlus => Game.Where(g => g.Points > 0).Sum(g => g.Points);
-    public int GameMinus => -Game.Where(g => g.Points < 0).Sum(g => g.Points);
 }
 
 /// <summary>Builds <see cref="DailyDirectorReportModel"/>. See the file header.</summary>
-public static class DailyDirectorReport
+public static partial class DailyDirectorReport
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -143,6 +157,8 @@ public static class DailyDirectorReport
 
         // ---- The day's timetable (HeldLessons.ScheduledAsync's walk, keeping the teacher) ----
         var slots = new List<(string OwnerId, string Kind, ScheduleLesson L)>();
+        // The week's track-group lessons (any weekday) — who owes the weekly oraliq test.
+        var trackWeek = new List<(string GroupId, string SubjectId, string TeacherId)>();
         var quarter = (await db.Quarters.AsNoTracking().ToListAsync(ct)).FirstOrDefault(q =>
             string.CompareOrdinal(iso, q.StartDate) >= 0 && string.CompareOrdinal(iso, q.EndDate) <= 0);
         var week = quarter is null
@@ -165,6 +181,8 @@ public static class DailyDirectorReport
                 if (!lessonsByTemplate.TryGetValue(a.TemplateId!, out var lessons)) continue;
                 foreach (var l in lessons.Where(l => l.Day == lessonDay))
                     slots.Add((a.ClassId, KindOf(a.ClassId, a.OwnerKind), l));
+                if (owners[a.ClassId].IsTrack)
+                    trackWeek.AddRange(lessons.Select(l => (a.ClassId, l.SubjectId, l.TeacherId)));
             }
         }
         slots = slots.DistinctBy(s => (s.OwnerId, s.L.SubjectId, s.L.Period, s.L.SubGroup)).ToList();
@@ -251,24 +269,10 @@ public static class DailyDirectorReport
                 return (Teacher: TeacherOf(g.ClassId, g.SubjectId, g.Period, g.SubGroup, planned), g.Grade);
             }).ToList();
 
-        // ---- Gamification entries of the day ----
+        // ---- Gamification entries of the day — only who gave any ----
         var points = await db.DisciplinePoints.AsNoTracking()
-            .Where(p => p.CreatedAt.StartsWith(iso) && p.Points != 0).ToListAsync(ct);
-        var pupilIds = points.Select(p => p.StudentId).Distinct().ToList();
-        var pupils = await db.Students.AsNoTracking().Where(s => pupilIds.Contains(s.Id))
-            .Select(s => new { s.Id, s.FullName, s.ClassName }).ToDictionaryAsync(s => s.Id, StringComparer.Ordinal, ct);
-        var tracks = await TrackMembership.ByStudentAsync(db, pupilIds, day, ct);
-        string PupilGroup(string id) => tracks.TryGetValue(id, out var t) ? t.Name
-            : pupils.TryGetValue(id, out var p) ? p.ClassName : "—";
-
-        var game = points
-            .OrderBy(p => p.CreatedAt, StringComparer.Ordinal)
-            .Select(p => new DailyGameEntry(
-                p.CreatedAt.Length >= 16 ? p.CreatedAt.Substring(11, 5) : "",
-                string.IsNullOrWhiteSpace(p.CreatedBy) ? "—" : p.CreatedBy,
-                pupils.TryGetValue(p.StudentId, out var s) ? s.FullName : "—",
-                PupilGroup(p.StudentId), p.ReasonName, p.Points))
-            .ToList();
+            .Where(p => p.CreatedAt.StartsWith(iso) && p.Points != 0 && p.CreatedByUserId != null)
+            .Select(p => new { p.CreatedByUserId, p.CreatedBy }).ToListAsync(ct);
 
         // ---- Per teacher ----
         var rows = new Dictionary<string, TeacherAcc>(StringComparer.Ordinal);
@@ -286,41 +290,40 @@ public static class DailyDirectorReport
             else if (l.State == DailyLessonState.Marked) a.Marked++;
             else a.Missed++;
             if (l.HasTopic) a.WithTopic++;
+            if (l.State != DailyLessonState.Missed)
+            {
+                if (!l.HasTopic) a.NoTopic++;
+                if (!(owners.TryGetValue(l.OwnerId, out var o) && o.IsTrack)) a.GradableHeld++;
+            }
             a.Grades.AddRange(l.Grades);
         }
         foreach (var (t, grade) in looseByTeacher)
             Acc(t.Id, t.Id is null ? t.Name : teacherName.GetValueOrDefault(t.Id, t.Name)).Grades.Add(grade);
         foreach (var p in points)
         {
-            var tid = p.CreatedByUserId is { } uid ? teacherOfUser.GetValueOrDefault(uid) : null;
-            var a = Acc(tid, tid is null ? (string.IsNullOrWhiteSpace(p.CreatedBy) ? "—" : p.CreatedBy) : teacherName[tid]);
-            a.GameEntries++;
-            if (p.Points > 0) a.GamePlus += p.Points; else a.GameMinus -= p.Points;
+            // Only teachers: a point from the office (no teacher card) is not a teacher's work.
+            if (teacherOfUser.GetValueOrDefault(p.CreatedByUserId!) is not { } tid) continue;
+            Acc(tid, teacherName[tid]).GameEntries++;
         }
         var teacherRows = rows.Values
             .Select(a => new DailyTeacherRow(
                 a.Id, a.Name, a.Lessons, a.Conducted, a.Marked, a.Missed, a.WithTopic, a.Grades.Count,
-                a.Grades.Count == 0 ? null : Math.Round(a.Grades.Average(), 2), a.GamePlus, a.GameMinus, a.GameEntries))
+                a.Grades.Count == 0 ? null : Math.Round(a.Grades.Average(), 2), a.GameEntries, a.NoTopic, a.GradableHeld))
             // Weakest first: missed lessons, then nothing done, then by name.
             .OrderByDescending(r => r.Missed).ThenByDescending(r => r.Idle).ThenBy(r => r.Name, StringComparer.Ordinal)
             .ToList();
 
         // ---- Per class / track group ----
-        var classAcc = new Dictionary<string, int[]>(StringComparer.Ordinal); // 5,4,3,2,plus,minus
-        int[] C(string name) => classAcc.TryGetValue(name, out var v) ? v : classAcc[name] = new int[6];
+        var classAcc = new Dictionary<string, int[]>(StringComparer.Ordinal); // 5,4,3,2
+        int[] C(string name) => classAcc.TryGetValue(name, out var v) ? v : classAcc[name] = new int[4];
         // Blok bahosi o'quvchining MANBA sinfiga yoziladi (TZ 6.5: baholar sinf bo'yicha jamlanadi).
         foreach (var g in grades)
         {
             var v = C(OwnerName(g.SourceClassId ?? g.ClassId));
             switch (g.Grade) { case >= 5: v[0]++; break; case 4: v[1]++; break; case 3: v[2]++; break; default: v[3]++; break; }
         }
-        foreach (var e in game)
-        {
-            var v = C(e.ClassName);
-            if (e.Points > 0) v[4] += e.Points; else v[5] -= e.Points;
-        }
         var classRows = classAcc
-            .Select(kv => new DailyClassRow(kv.Key, kv.Value[0], kv.Value[1], kv.Value[2], kv.Value[3], kv.Value[4], kv.Value[5]))
+            .Select(kv => new DailyClassRow(kv.Key, kv.Value[0], kv.Value[1], kv.Value[2], kv.Value[3]))
             .OrderBy(r => ClassOrder(r.Name)).ThenBy(r => r.Name, StringComparer.Ordinal)
             .ToList();
 
@@ -342,24 +345,58 @@ public static class DailyDirectorReport
                 a.Grades.AddRange(l.Grades);
                 a.Lessons++;
             }
-            foreach (var p in points.Where(p => p.BlockGroupId is { } bg && byId.ContainsKey(bg)))
-            {
-                var tid = p.CreatedByUserId is { } uid ? teacherOfUser.GetValueOrDefault(uid) : null;
-                var key = (tid is null ? (string.IsNullOrWhiteSpace(p.CreatedBy) ? "—" : p.CreatedBy) : teacherName[tid], p.BlockGroupId!.Value);
-                var a = Get(key);
-                if (p.Points > 0) a.Plus += p.Points; else a.Minus -= p.Points;
-            }
             blockRows = [.. acc.Select(kv => new DailyBlockGroupRow(
                     kv.Key.Teacher, byId[kv.Key.Group].Block, byId[kv.Key.Group].Group, kv.Value.Lessons, kv.Value.Grades.Count,
-                    kv.Value.Grades.Count == 0 ? null : Math.Round(kv.Value.Grades.Average(), 2), kv.Value.Plus, kv.Value.Minus))
+                    kv.Value.Grades.Count == 0 ? null : Math.Round(kv.Value.Grades.Average(), 2)))
                 .OrderBy(r => r.Teacher, StringComparer.Ordinal).ThenBy(r => r.Block, StringComparer.Ordinal).ThenBy(r => r.Group, StringComparer.Ordinal)];
         }
+
+        // ---- The director's control list (DailyDirectorReport.Control.cs) ----
+        var substitutions = subs
+            .Select(s => new DailySubstitution(
+                s.Period, OwnerName(s.OwnerId) + (s.SubGroup == 0 ? "" : $" ({s.SubGroup}-guruh)"), SubjectName(s.SubjectId),
+                teacherName.GetValueOrDefault(s.AbsentTeacherId, "—"),
+                s.SubstituteTeacherId is { } st ? teacherName.GetValueOrDefault(st, "—")
+                    : s.ExternalSubstituteId is { } ex ? externals.GetValueOrDefault(ex, "Tashqi o'rindosh") + " (tashqi)" : "—",
+                string.IsNullOrWhiteSpace(s.Reason) ? null : s.Reason.Trim()))
+            .OrderBy(s => s.Period).ThenBy(s => ClassOrder(s.OwnerName)).ToList();
+        var presence = await PresenceAsync(db, day, ct);
+        var away = presence.Rows.Where(p => p.Status != DailyPresenceStatus.Late).Select(p => p.TeacherId).ToHashSet(StringComparer.Ordinal);
+        var empty = lessonsOut
+            .Where(l => l.State == DailyLessonState.Missed && (l.TeacherId is null ? !l.TeacherName.EndsWith("o'rindosh)") : away.Contains(l.TeacherId)))
+            .Select(l => new DailyEmptyLesson(l.Period, l.OwnerName + (l.SubGroup == 0 ? "" : $" ({l.SubGroup}-guruh)"), l.Subject, l.TeacherName,
+                l.TeacherId is null ? "O'qituvchi biriktirilmagan" : "O'qituvchi kelmagan, o'rindosh yo'q"))
+            .OrderBy(l => l.Period).ToList();
+        var (spread, ungraded) = await GradeWindowAsync(db, day, owners, teacherName, templateTeachers, ct);
+        var twos = grades.Where(g => g.Grade <= 2).ToList();
+        var twoNames = await db.Students.AsNoTracking().Where(s => twos.Select(t => t.StudentId).Contains(s.Id))
+            .ToDictionaryAsync(s => s.Id, s => s.FullName, ct);
+        var lowMarks = twos
+            .Select(g =>
+            {
+                // The slot's own teacher first (the timetable of the day), then any template's.
+                var planned = slots.FirstOrDefault(s => s.OwnerId == g.ClassId && s.L.SubjectId == g.SubjectId && s.L.Period == g.Period
+                                  && SameHalf(s.L.SubGroup, g.SubGroup)).L?.TeacherId
+                    ?? templateTeachers.GetValueOrDefault((g.ClassId, g.SubjectId, g.SubGroup))
+                    ?? templateTeachers.GetValueOrDefault((g.ClassId, g.SubjectId, 0));
+                return new DailyLowMark(twoNames.GetValueOrDefault(g.StudentId, "—"), OwnerName(g.SourceClassId ?? g.ClassId),
+                    SubjectName(g.SubjectId), TeacherOf(g.ClassId, g.SubjectId, g.Period, g.SubGroup, planned).Name, g.Period);
+            })
+            .OrderBy(t => ClassOrder(t.ClassName)).ThenBy(t => t.ClassName, StringComparer.Ordinal).ThenBy(t => t.Student, StringComparer.Ordinal)
+            .ToList();
+        var (lags, planMissing) = await CurriculumService.TeacherStatusAsync(db, ct);
+        var (interim, weekEnded) = week is null
+            ? (new List<DailyInterim>(), false)
+            : await InterimAsync(db, day, week, trackWeek, owners, SubjectName, teacherName, ct);
+
+        var control = new DailyControl(substitutions, empty, presence.Known, presence.Rows, spread, ungraded, lowMarks,
+            lags, planMissing, interim, weekEnded);
 
         var school = await db.SchoolMeta.AsNoTracking().Select(m => m.Name).FirstOrDefaultAsync(ct);
         return new DailyDirectorReportModel(
             string.IsNullOrWhiteSpace(school) ? "Maktab" : school.Trim(), day, AppClock.Now,
             [.. lessonsOut.OrderBy(l => l.Period).ThenBy(l => ClassOrder(l.OwnerName)).ThenBy(l => l.OwnerName, StringComparer.Ordinal)],
-            teacherRows, classRows, game, blockRows);
+            teacherRows, classRows, blockRows, control);
     }
 
     /// <summary>Blok guruhi qatorining yig'indisi (ustoz × guruh).</summary>
@@ -367,8 +404,6 @@ public static class DailyDirectorReport
     {
         public int Lessons;
         public List<int> Grades = [];
-        public int Plus;
-        public int Minus;
     }
 
     /// <summary>(owner, subject, half) → the teacher, from every template; ambiguous keys are left out.</summary>
@@ -395,7 +430,7 @@ public static class DailyDirectorReport
     {
         public string? Id { get; } = id;
         public string Name { get; } = name;
-        public int Lessons, Conducted, Marked, Missed, WithTopic, GamePlus, GameMinus, GameEntries;
+        public int Lessons, Conducted, Marked, Missed, WithTopic, GameEntries, NoTopic, GradableHeld;
         public List<int> Grades { get; } = [];
     }
 }
