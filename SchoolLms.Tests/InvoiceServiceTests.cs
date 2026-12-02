@@ -75,6 +75,44 @@ public class InvoiceServiceTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     /// <summary>
+    /// "Yangi oy hisobi" xabari hisoblash tugashini kutadi (2026-12-01: xabar hisoblash o'rtasida ketib,
+    /// 75 oilaga faqat o'qish to'lovi bordi — yotoqxona/avtobus hali yozilmagan edi).
+    /// </summary>
+    [Fact]
+    public async Task Hisoblash_yarim_bolsa_yozilmagan_obunalar_sanaladi_tugagach_nol()
+    {
+        await using var db = NewDb();
+        var actorId = await AddUserAsync(db);
+        var studentId = await AddStudentAsync(db);
+        await AddSubscriptionAsync(db, studentId, TuitionCategory, 1_000_000m, ThisMonth, actorId);
+        await AddSubscriptionAsync(db, studentId, BusCategory, 300_000m, ThisMonth, actorId);
+        var service = ServiceFor(db);
+
+        // Oy hali umuman hisoblanmagan.
+        Assert.Null(await service.UnbilledSinceStartAsync(ThisMonth));
+
+        // Hisoblash o'rtasi: o'qish to'lovi yozildi, avtobus hali yo'q.
+        db.Invoices.Add(new Invoice
+        {
+            StudentId = studentId, CategoryId = TuitionCategory, PeriodMonth = ThisMonth,
+            Amount = 1_000_000m, Discount = 0m, DueOn = ThisMonth.AddDays(9),
+            Status = InvoiceStatus.Open, CreatedAt = AppClock.NowInstant,
+        });
+        await db.SaveChangesAsync();
+        Assert.Equal(1, await service.UnbilledSinceStartAsync(ThisMonth));
+
+        // Hisoblash tugadi.
+        await service.AccrueMonthAsync(ThisMonth, actorId);
+        Assert.Equal(0, await service.UnbilledSinceStartAsync(ThisMonth));
+
+        // Hisoblash boshlangandan KEYIN ochilgan abonement xabarni to'xtatib qo'ymaydi
+        // (u o'z-o'zidan AccrueStudentAsync bilan yoziladi).
+        var later = await AddStudentAsync(db);
+        await AddSubscriptionAsync(db, later, TuitionCategory, 900_000m, ThisMonth, actorId);
+        Assert.Equal(0, await service.UnbilledSinceStartAsync(ThisMonth));
+    }
+
+    /// <summary>
     /// P1-09 qabul mezoni: "an invoice with no matching ledger pair is impossible".
     /// Har hisob-faktura AYNAN ikki satr beradi — <c>debit receivable</c> va
     /// <c>credit revenue:&lt;toifa&gt;</c>, summasi to'lanadigan summaga teng.

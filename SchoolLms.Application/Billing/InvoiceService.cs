@@ -224,52 +224,10 @@ public sealed class InvoiceService(IAppDbContext db, ILedgerService ledger) : II
         var settings = await SettingsAsync(ct);
         var dueOn = DayInMonth(monthStart, settings.PaymentDueDay);
 
-        // ---- 1. Shu oyda kuchda bo'lgan obunalar ----
-        // Arxivlangan o'quvchi (oylik hisoblanmaydi) va o'chirilgan toifa
-        // (`is_active = false` = yangi hisob-faktura ochilmaydi) SO'ROVDA tushib
-        // qoladi — keyinroq `if` bilan emas.
-        var candidates = await (
-            from sub in db.StudentSubscriptions.AsNoTracking()
-            join st in db.Students.AsNoTracking() on sub.StudentId equals st.Id
-            join cat in db.FeeCategories.AsNoTracking() on sub.CategoryId equals cat.Id
-            where !st.IsArchived
-                  && cat.IsActive
-                  && (studentId == null || sub.StudentId == studentId)
-                  // Obuna oy bilan KESISHSA yetarli. Tugash oyi bo'linmaydi (Q12; ketishni
-                  // "Chiqib ketdi" hisoblaydi), boshlanish oyi esa dars kunlari bo'yicha (§10.4).
-                  && sub.StartsOn <= monthEnd
-                  && (sub.EndsOn == null || sub.EndsOn >= monthStart)
-                  // Hisob boshlanadigan oy (EduSchool'dan kelgan obunalarda sentyabr allaqachon bor).
-                  && (sub.AccrueFrom == null || sub.AccrueFrom <= monthEnd)
-            select new
-            {
-                sub.StudentId,
-                StudentName = st.FullName,
-                sub.CategoryId,
-                CategoryCode = cat.Code,
-                CategoryName = cat.Name,
-                sub.MonthlyAmount,
-                sub.StartsOn,
-                sub.EndsOn,
-                sub.PlanId,
-                sub.CreatedAt,
-                // The subscription's last change — a void older than it does not hold the month (§10.3).
-                ChangedAt = sub.UpdatedAt ?? sub.CreatedAt,
-            }).ToListAsync(ct);
-
-        // Bitta (o'quvchi, toifa) juftiga bir oyda BITTA qator sig'adi (unikal
-        // indeks). Oy o'rtasida obuna almashgan bo'lsa (eskisi tugab, yangisi
-        // boshlangan) — KEYINGI boshlanganini, ya'ni joriy narxni olamiz.
-        var subscriptions = candidates
-            .GroupBy(x => (x.StudentId, x.CategoryId))
-            .Select(g => g
-                .OrderByDescending(x => x.StartsOn)
-                .ThenByDescending(x => x.CreatedAt)
-                .First())
-            .ToList();
-
-        if (subscriptions.Count == 0)
+        var work = await PlanMonthAsync(monthStart, studentId, ct);
+        if (work.Subscriptions.Count == 0)
             return new AccrualResultDto(monthStart, 0, 0, 0m);
+        var candidates = work.Candidates;
 
         // Boshlanish oyi dars kunlari bo'yicha (billing-plans.md §10.4): abonement jadvali, "Butun oy" —
         // dushanba–shanba, bayramlar sanalmaydi ("Chiqib ketdi" bilan bir xil qoida).
@@ -284,30 +242,6 @@ public sealed class InvoiceService(IAppDbContext db, ILedgerService ledger) : II
                 .Select(x => new LessonDays.Segment(x.StartsOn, x.EndsOn, x.CreatedAt, x.MonthlyAmount,
                     (x.PlanId is { } plan ? schedules.GetValueOrDefault(plan) : null) ?? LessonDays.SchoolWeek))
                 .ToList());
-
-        // ---- 2. Allaqachon hisoblanganlar (TEZLIK filtri, kafolat EMAS) ----
-        // Tirik qator bor — oy hisoblangan. Faqat void qator bor — void kuchda, agar obuna undan KEYIN
-        // ochilmagan/o'zgartirilmagan bo'lsa (ataylab bekor qilingan oy qayta yozilmaydi); keyin ochilgan
-        // obuna esa oyni yangi qator bilan yozadi — xodim eski fakturani bekor qilib, yangi narx bilan
-        // abonement ochadi (billing-plans.md §10.3).
-        var monthRows = await db.Invoices.AsNoTracking()
-            .Where(i => i.PeriodMonth == monthStart && (studentId == null || i.StudentId == studentId))
-            .Select(i => new { i.StudentId, i.CategoryId, i.Status, i.VoidedAt, i.RemovedAt, i.CreatedAt })
-            .ToListAsync(ct);
-        var existing = monthRows
-            .Where(x => x.Status != InvoiceStatus.Void)
-            .Select(x => (x.StudentId, x.CategoryId))
-            .ToHashSet();
-        var voidedAt = monthRows
-            .Where(x => x.Status == InvoiceStatus.Void && x.RemovedAt == null)
-            .GroupBy(x => (x.StudentId, x.CategoryId))
-            .ToDictionary(g => g.Key, g => g.Max(x => x.VoidedAt ?? DateTimeOffset.MaxValue));
-        // A month removed for good (2026-10-07) is not billed again when the subscription is EDITED —
-        // only a subscription OPENED after the removal bills it (compared with CreatedAt, not ChangedAt).
-        var removedAt = monthRows
-            .Where(x => x.RemovedAt != null)
-            .GroupBy(x => (x.StudentId, x.CategoryId))
-            .ToDictionary(g => g.Key, g => g.Max(x => x.RemovedAt!.Value));
 
         // ---- 3. FAQAT TASDIQLANGAN chegirmalar (mijoz javobi, SPEC §8.1 Q5) ----
         // `status = 'approved'` VA `approved_by is not null` — ikkalasi ham.
@@ -328,19 +262,11 @@ public sealed class InvoiceService(IAppDbContext db, ILedgerService ledger) : II
 
         // ---- 4. Yozish ----
         var created = 0;
-        var skipped = 0;
+        var skipped = work.Subscriptions.Count - work.ToBill.Count;
         var total = 0m;
 
-        foreach (var s in subscriptions)
+        foreach (var s in work.ToBill)
         {
-            if (existing.Contains((s.StudentId, s.CategoryId))
-                || (voidedAt.TryGetValue((s.StudentId, s.CategoryId), out var voided) && voided >= s.ChangedAt)
-                || (removedAt.TryGetValue((s.StudentId, s.CategoryId), out var removed) && removed >= s.CreatedAt))
-            {
-                skipped++;
-                continue;
-            }
-
             var gross = LessonDays.MonthCharge(covering[(s.StudentId, s.CategoryId)], monthStart, holidays);
             // A fixed-sum discount shrinks with the month like the charge; a percent does so by itself.
             var share = s.MonthlyAmount > 0m ? Math.Min(1m, gross / s.MonthlyAmount) : 1m;
@@ -392,6 +318,112 @@ public sealed class InvoiceService(IAppDbContext db, ILedgerService ledger) : II
         }
 
         return new AccrualResultDto(monthStart, created, skipped, decimal.Round(total, MoneyScale));
+    }
+
+    /// <summary>
+    /// How many subscriptions the month's accrual still has to bill, among those that already existed
+    /// when it began (when the month's first invoice was written). 0 — the run is over; null — the month
+    /// has not been billed at all yet. The "new month bill" message waits for 0 (2026-12-01: it went out
+    /// mid-run, while the invoices were still being written one by one, and 75 families got the tuition
+    /// alone — without the dormitory, bus or evening class). A subscription opened after the run began
+    /// is billed on its own (<see cref="AccrueStudentAsync"/>) and does not hold the message back.
+    /// </summary>
+    public async Task<int?> UnbilledSinceStartAsync(DateOnly periodMonth, CancellationToken ct = default)
+    {
+        var monthStart = FirstDayOf(periodMonth);
+        var started = await db.Invoices.AsNoTracking()
+            .Where(i => i.PeriodMonth == monthStart && i.Status != InvoiceStatus.Void)
+            .Select(i => (DateTimeOffset?)i.CreatedAt)
+            .MinAsync(ct);
+        if (started is null) return null;
+        var month = await PlanMonthAsync(monthStart, studentId: null, ct);
+        return month.ToBill.Count(s => s.ChangedAt <= started);
+    }
+
+    /// <summary>A subscription in force in the month (one row of the accrual's step 1).</summary>
+    private sealed record MonthCandidate(
+        string StudentId, string StudentName, Guid CategoryId, string CategoryCode, string CategoryName,
+        decimal MonthlyAmount, DateOnly StartsOn, DateOnly? EndsOn, Guid? PlanId,
+        DateTimeOffset CreatedAt, DateTimeOffset ChangedAt);
+
+    /// <param name="Candidates">Every subscription in force in the month.</param>
+    /// <param name="Subscriptions">One per (pupil, category) — the one that started last.</param>
+    /// <param name="ToBill">Those of <paramref name="Subscriptions"/> the month has no invoice for yet.</param>
+    private sealed record MonthPlan(
+        List<MonthCandidate> Candidates, List<MonthCandidate> Subscriptions, List<MonthCandidate> ToBill);
+
+    /// <summary>
+    /// Steps 1–2 of the accrual: what the month should bill and what of it is still unbilled. Shared by
+    /// <see cref="AccrueMonthCoreAsync"/> and <see cref="UnbilledSinceStartAsync"/>, so the two never disagree.
+    /// </summary>
+    private async Task<MonthPlan> PlanMonthAsync(DateOnly monthStart, string? studentId, CancellationToken ct)
+    {
+        var monthEnd = monthStart.AddMonths(1).AddDays(-1);
+
+        // ---- 1. Shu oyda kuchda bo'lgan obunalar ----
+        // Arxivlangan o'quvchi (oylik hisoblanmaydi) va o'chirilgan toifa
+        // (`is_active = false` = yangi hisob-faktura ochilmaydi) SO'ROVDA tushib
+        // qoladi — keyinroq `if` bilan emas.
+        var candidates = await (
+            from sub in db.StudentSubscriptions.AsNoTracking()
+            join st in db.Students.AsNoTracking() on sub.StudentId equals st.Id
+            join cat in db.FeeCategories.AsNoTracking() on sub.CategoryId equals cat.Id
+            where !st.IsArchived
+                  && cat.IsActive
+                  && (studentId == null || sub.StudentId == studentId)
+                  // Obuna oy bilan KESISHSA yetarli. Tugash oyi bo'linmaydi (Q12; ketishni
+                  // "Chiqib ketdi" hisoblaydi), boshlanish oyi esa dars kunlari bo'yicha (§10.4).
+                  && sub.StartsOn <= monthEnd
+                  && (sub.EndsOn == null || sub.EndsOn >= monthStart)
+                  // Hisob boshlanadigan oy (EduSchool'dan kelgan obunalarda sentyabr allaqachon bor).
+                  && (sub.AccrueFrom == null || sub.AccrueFrom <= monthEnd)
+            select new MonthCandidate(
+                sub.StudentId, st.FullName, sub.CategoryId, cat.Code, cat.Name,
+                sub.MonthlyAmount, sub.StartsOn, sub.EndsOn, sub.PlanId, sub.CreatedAt,
+                // The subscription's last change — a void older than it does not hold the month (§10.3).
+                sub.UpdatedAt ?? sub.CreatedAt)).ToListAsync(ct);
+
+        // Bitta (o'quvchi, toifa) juftiga bir oyda BITTA qator sig'adi (unikal
+        // indeks). Oy o'rtasida obuna almashgan bo'lsa (eskisi tugab, yangisi
+        // boshlangan) — KEYINGI boshlanganini, ya'ni joriy narxni olamiz.
+        var subscriptions = candidates
+            .GroupBy(x => (x.StudentId, x.CategoryId))
+            .Select(g => g
+                .OrderByDescending(x => x.StartsOn)
+                .ThenByDescending(x => x.CreatedAt)
+                .First())
+            .ToList();
+
+        // ---- 2. Allaqachon hisoblanganlar (TEZLIK filtri, kafolat EMAS) ----
+        // Tirik qator bor — oy hisoblangan. Faqat void qator bor — void kuchda, agar obuna undan KEYIN
+        // ochilmagan/o'zgartirilmagan bo'lsa (ataylab bekor qilingan oy qayta yozilmaydi); keyin ochilgan
+        // obuna esa oyni yangi qator bilan yozadi — xodim eski fakturani bekor qilib, yangi narx bilan
+        // abonement ochadi (billing-plans.md §10.3).
+        var monthRows = await db.Invoices.AsNoTracking()
+            .Where(i => i.PeriodMonth == monthStart && (studentId == null || i.StudentId == studentId))
+            .Select(i => new { i.StudentId, i.CategoryId, i.Status, i.VoidedAt, i.RemovedAt, i.CreatedAt })
+            .ToListAsync(ct);
+        var existing = monthRows
+            .Where(x => x.Status != InvoiceStatus.Void)
+            .Select(x => (x.StudentId, x.CategoryId))
+            .ToHashSet();
+        var voidedAt = monthRows
+            .Where(x => x.Status == InvoiceStatus.Void && x.RemovedAt == null)
+            .GroupBy(x => (x.StudentId, x.CategoryId))
+            .ToDictionary(g => g.Key, g => g.Max(x => x.VoidedAt ?? DateTimeOffset.MaxValue));
+        // A month removed for good (2026-10-07) is not billed again when the subscription is EDITED —
+        // only a subscription OPENED after the removal bills it (compared with CreatedAt, not ChangedAt).
+        var removedAt = monthRows
+            .Where(x => x.RemovedAt != null)
+            .GroupBy(x => (x.StudentId, x.CategoryId))
+            .ToDictionary(g => g.Key, g => g.Max(x => x.RemovedAt!.Value));
+
+        var toBill = subscriptions
+            .Where(s => !existing.Contains((s.StudentId, s.CategoryId))
+                        && !(voidedAt.TryGetValue((s.StudentId, s.CategoryId), out var voided) && voided >= s.ChangedAt)
+                        && !(removedAt.TryGetValue((s.StudentId, s.CategoryId), out var removed) && removed >= s.CreatedAt))
+            .ToList();
+        return new MonthPlan(candidates, subscriptions, toBill);
     }
 
     /// <inheritdoc />

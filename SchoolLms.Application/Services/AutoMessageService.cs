@@ -862,6 +862,14 @@ public sealed partial class AutoMessageService(
             .ToListAsync(ct);
         // No invoice for the month yet — the accrual has not run; the period stays open.
         if (due.Count == 0) return null;
+        // The accrual writes the invoices one by one: while it is still going, a pupil's dormitory or bus
+        // is not there yet and the bill would show the tuition alone (2026-12-01, 75 families). Wait for
+        // the run to finish; the period stays open and the next tick looks again.
+        if (await new InvoiceService(db, new LedgerService(db)).UnbilledSinceStartAsync(month, ct) is not 0)
+        {
+            log.LogInformation("Yangi oy hisobi ({Month}): oylik hisoblash hali tugamagan — kutamiz", month);
+            return null;
+        }
         due = [.. due.Where(d => d.Amount > 0m)];
 
         var ids = due.Select(d => d.StudentId).ToList();
