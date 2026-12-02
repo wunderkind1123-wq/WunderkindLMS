@@ -75,7 +75,7 @@ export async function getBroadcastDetail(id: string): Promise<BroadcastDetail> {
   return data
 }
 
-/** E'lon yuborish so'rovi. Matnda o'rinbosarlar: {fish} {sinf} {qarzdorlik} {balans} {ota-ona} {telefon}. */
+/** E'lon yuborish so'rovi. Matnda o'rinbosarlar: {fish} {sinf} {qarzdorlik} {balans} {tarkib} {ota-ona} {telefon}. */
 export interface SendBroadcastReq {
   /**
    * Qamrov: tanlangan sinf / o'quv guruhi / barcha sinf / tanlangan

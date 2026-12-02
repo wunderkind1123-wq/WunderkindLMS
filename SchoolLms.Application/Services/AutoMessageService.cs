@@ -75,7 +75,7 @@ public sealed partial class AutoMessageService(
         [AutoMessageKind.Absence] =
             "📋 **Davomat**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) {sana} kuni maktabga kelmadi.\nSabab: {sabab}",
         [AutoMessageKind.Invoice] =
-            "🧾 **{oy} oyi uchun hisob**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) uchun {oy} oyi to'lovi: {summa} so'm.\nJami to'lanmagan: {qarzdorlik} so'm.",
+            "🧾 **{oy} oyi uchun hisob**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) uchun {oy} oyi to'lovi:\n{tarkib}\nJami: {summa} so'm.\nJami to'lanmagan: {qarzdorlik} so'm.",
         [AutoMessageKind.Debt] =
             "💳 **To'lov eslatmasi**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) bo'yicha {qarzdorlik} so'm qarzdorlik bor ({oylar}).\nIltimos, to'lovni o'z vaqtida amalga oshiring.",
         [AutoMessageKind.Birthday] =
@@ -119,6 +119,7 @@ public sealed partial class AutoMessageService(
         [
             .. Common, SendDay, SendClock, new("{oy}", "Oy nomi (Oktabr)", "Oy"),
             new("{summa}", "Shu oy hisobi, so'm", "To'lov summasi"), new("{qarzdorlik}", "Jami to'lanmagan, so'm", "Qarzdorlik"),
+            new(MonthBillLines.Token, "Shu oy hisobi abonementlar bo'yicha, har biri alohida qatorda", "Tarkibi"),
         ],
         AutoMessageKind.Debt =>
         [
@@ -146,6 +147,7 @@ public sealed partial class AutoMessageService(
         [
             .. Common, SendDay, SendClock,
             new("{qarzdorlik}", "Qarz, so'm bilan (qarz bo'lmasa — 0 so'm)", "Qarzdorlik"),
+            new(MonthBillLines.Token, "Joriy oy hisobi abonementlar bo'yicha, har biri alohida qatorda", "Tarkibi"),
             new("{balans}", "Hisobdagi qoldiq, so'm bilan (manfiy — qarz)", "Balans"),
             new("{telefon}", "Botga ulangan ota-onaning telefoni", "Telefon"),
         ],
@@ -877,11 +879,13 @@ public sealed partial class AutoMessageService(
                 new DebtorReportQuery(IncludeArchived: false, StudentIds: ids), ct))
             .ToDictionary(d => d.StudentId, d => d.Debt, StringComparer.Ordinal);
         var names = await NamesAsync(ids, ct);
+        var lines = await MonthBillLines.ForManyAsync(db, ids, month, ct);
         var monthName = MonthNames[month.Month - 1];
         return [.. due.Select(d => new Item(d.StudentId, Values(names, d.StudentId, new()
         {
             ["{oy}"] = monthName,
             ["{summa}"] = Money(d.Amount),
+            [MonthBillLines.Token] = lines.GetValueOrDefault(d.StudentId, ""),
             ["{qarzdorlik}"] = Money(debts.GetValueOrDefault(d.StudentId)),
         })))];
     }
@@ -944,6 +948,8 @@ public sealed partial class AutoMessageService(
         if (rule.OnlyDebtors && audience != AutoMessageAudience.Selected)
             ids = [.. ids.Where(id => balances.GetValueOrDefault(id) < 0m)];
         var names = await NamesAsync(ids, ct);
+        // {tarkib} — this month's bill by category (2026-12-02), as in announcements.
+        var bills = await MonthBillLines.ForManyAsync(db, ids, AppClock.Today, ct);
         return [.. ids.Select(id =>
         {
             var balance = balances.GetValueOrDefault(id);
@@ -951,6 +957,7 @@ public sealed partial class AutoMessageService(
             {
                 ["{qarzdorlik}"] = Money(balance < 0 ? -balance : 0m) + " so'm",
                 ["{balans}"] = (balance < 0 ? "-" : "") + Money(Math.Abs(balance)) + " so'm",
+                [MonthBillLines.Token] = bills.GetValueOrDefault(id, ""),
             }));
         })];
     }

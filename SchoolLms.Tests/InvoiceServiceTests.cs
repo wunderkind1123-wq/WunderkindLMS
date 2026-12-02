@@ -113,6 +113,34 @@ public class InvoiceServiceTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     /// <summary>
+    /// {tarkib} (mijoz, 2026-12-02): oy hisobi abonementlar bo'yicha — o'qish birinchi, to'lanadigan summa
+    /// (chegirmadan keyin), to'liq chegirmali toifa chiqmaydi; hisob xabari matnida har biri alohida qatorda.
+    /// </summary>
+    [Fact]
+    public async Task Tarkib_har_abonementni_alohida_qatorda_beradi()
+    {
+        await using var db = NewDb();
+        var actorId = await AddUserAsync(db);
+        var studentId = await AddStudentAsync(db);
+        var empty = await AddStudentAsync(db);
+        await AddSubscriptionAsync(db, studentId, BusCategory, 300_000m, ThisMonth, actorId);
+        await AddSubscriptionAsync(db, studentId, TuitionCategory, 1_000_000m, ThisMonth, actorId);
+        await ServiceFor(db).AccrueMonthAsync(ThisMonth, actorId);
+
+        var bills = await MonthBillLines.ForManyAsync(db, [studentId, empty], ThisMonth);
+
+        Assert.Equal("• O'qish to'lovi — 1 000 000 so'm\n• Avtobus — 300 000 so'm", bills[studentId]);
+        Assert.False(bills.ContainsKey(empty));
+
+        var text = AutoMessageService.Render(AutoMessageService.DefaultText[AutoMessageKind.Invoice], new Dictionary<string, string>
+        {
+            ["{oy}"] = "Dekabr", ["{fish}"] = "Ali", ["{sinf}"] = "5-A", ["{summa}"] = "1 300 000",
+            ["{qarzdorlik}"] = "1 300 000", ["{tarkib}"] = bills[studentId],
+        });
+        Assert.Contains("Dekabr oyi to'lovi:\n• O'qish to'lovi — 1 000 000 so'm\n• Avtobus — 300 000 so'm\nJami: 1 300 000 so'm.", text);
+    }
+
+    /// <summary>
     /// P1-09 qabul mezoni: "an invoice with no matching ledger pair is impossible".
     /// Har hisob-faktura AYNAN ikki satr beradi — <c>debit receivable</c> va
     /// <c>credit revenue:&lt;toifa&gt;</c>, summasi to'lanadigan summaga teng.

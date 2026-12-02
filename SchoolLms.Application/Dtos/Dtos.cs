@@ -1270,7 +1270,7 @@ public record BroadcastDetailDto(
 /// guruhining FAOL a'zolari), "all" (barcha sinf), "selected" (StudentIds tanlangan
 /// o'quvchilar), "filter" (Filter'ga mos BARCHA o'quvchi, S-6). <c>OnlyDebtors</c> — faqat
 /// balansi manfiylar.
-/// <c>Text</c> ichida o'rinbosarlar bo'lishi mumkin: {fish} {sinf} {qarzdorlik} {balans} {ota-ona} {telefon}.
+/// <c>Text</c> ichida o'rinbosarlar bo'lishi mumkin: {fish} {sinf} {qarzdorlik} {balans} {tarkib} {ota-ona} {telefon}.
 ///
 /// <para>
 /// <c>GroupId</c> ATAYLAB oxirgi va ixtiyoriy: e'lon HAQIQIY ota-onalarga Telegram

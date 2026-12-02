@@ -27,6 +27,7 @@ export const messageTokens: { token: string; label: string }[] = [
   { token: '{sinf}', label: 'Sinf' },
   { token: '{qarzdorlik}', label: 'Qarzdorlik' },
   { token: '{balans}', label: 'Balans' },
+  { token: '{tarkib}', label: 'Oy hisobi tarkibi' },
   { token: '{ota-ona}', label: 'Ota-ona' },
   { token: '{telefon}', label: 'Telefon' },
 ]
