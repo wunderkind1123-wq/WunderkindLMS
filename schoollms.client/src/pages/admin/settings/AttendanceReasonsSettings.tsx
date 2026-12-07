@@ -20,6 +20,13 @@ const control =
  */
 const isSystemLate = (r: AbsenceReason) => r.isLate
 
+/** Kelmadi sababining reytingdagi turi (`AbsenceReason.excuse`, 2026-12-07). */
+const EXCUSE_OPTIONS: { value: 0 | 1 | 2; label: string }[] = [
+  { value: 0, label: 'Oddiy kelmaslik' },
+  { value: 1, label: 'Sababli' },
+  { value: 2, label: 'Maktab nomidan' },
+]
+
 const DEFAULT_LATE: Omit<AbsenceReason, 'id'> = { name: 'Kech qoldi', short: 'KQ', isLate: true }
 
 /**
@@ -52,11 +59,14 @@ export function AttendanceReasonsSettings() {
   const [hidden, setHidden] = useState<AbsenceReason[]>([])
   const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState<Status>('idle')
+  const [excusedDays, setExcusedDays] = useState(10)
 
   useEffect(() => {
     getSettings()
       .then((s) => {
         setHidden(s.absenceReasons.filter(isSystemLate))
+        setExcusedDays(s.leaderboardExcusedDays ?? 10)
+        setExcusedDays(s.leaderboardExcusedDays ?? 10)
         setReasons(s.absenceReasons.filter((r) => !isSystemLate(r)).map((r) => ({ ...r, isLate: false })))
       })
       .finally(() => setLoading(false))
@@ -64,7 +74,9 @@ export function AttendanceReasonsSettings() {
 
   const updateName = (i: number, value: string) =>
     setReasons((prev) => prev.map((r, idx) => (idx === i ? { ...r, name: value } : r)))
-  const addReason = () => setReasons((prev) => [...prev, { id: uid(), name: '', short: '', isLate: false }])
+  const updateExcuse = (i: number, value: 0 | 1 | 2) =>
+    setReasons((prev) => prev.map((r, idx) => (idx === i ? { ...r, excuse: value } : r)))
+  const addReason = () => setReasons((prev) => [...prev, { id: uid(), name: '', short: '', isLate: false, excuse: 0 }])
   const removeReason = (i: number) => setReasons((prev) => prev.filter((_, idx) => idx !== i))
 
   const updateLateName = (i: number, value: string) =>
@@ -82,7 +94,10 @@ export function AttendanceReasonsSettings() {
     const taken = new Set<string>()
     const visibleWithShorts = withShorts(visible, new Set())
     for (const r of visibleWithShorts) taken.add(r.short.toUpperCase())
-    await saveAbsenceReasons([...visibleWithShorts, ...withShorts(late, taken)])
+    await saveAbsenceReasons(
+      [...visibleWithShorts, ...withShorts(late, taken)],
+      Math.min(365, Math.max(0, Math.round(excusedDays) || 0)),
+    )
     setHidden(late)
     setStatus('saved')
     setTimeout(() => setStatus('idle'), 2000)
@@ -98,7 +113,7 @@ export function AttendanceReasonsSettings() {
       </div>
       <h3 className="mb-1 text-sm font-medium text-slate-700">Kelmadi sabablari</h3>
       <p className="mb-3 text-xs text-slate-400">
-        Davomatda Y (kelmadi) ostidan tanlanadi. Birinchi "Sababsiz" — sukut bo'yicha.
+        Davomatda Y (kelmadi) ostidan tanlanadi. Birinchi "Sababsiz" — sukut bo'yicha. O'ngdagi tanlov — reytingda qanday hisoblanishi.
       </p>
       <div className="space-y-2">
         {reasons.map((r, i) => (
@@ -109,6 +124,18 @@ export function AttendanceReasonsSettings() {
               placeholder="Sabab nomi (masalan: Kasal)"
               className={`${control} min-w-0 flex-1`}
             />
+            <select
+              value={r.excuse ?? 0}
+              onChange={(e) => updateExcuse(i, Number(e.target.value) as 0 | 1 | 2)}
+              title="Reytingda (leaderboard) davomatga qanday ta'sir qiladi"
+              className={`${control} w-44 shrink-0`}
+            >
+              {EXCUSE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={() => removeReason(i)}
@@ -126,6 +153,26 @@ export function AttendanceReasonsSettings() {
         >
           <Plus className="h-4 w-4" /> Sabab qo'shish
         </button>
+      </div>
+
+      <div className="mt-4 rounded-lg bg-slate-50 p-3">
+        <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+          Reytingda sababli kelmaslik o'quv yilida
+          <input
+            type="number"
+            min={0}
+            max={365}
+            value={excusedDays}
+            onChange={(e) => setExcusedDays(Number(e.target.value))}
+            className={`${control} w-20 text-center`}
+          />
+          kungacha hisobga olinmaydi
+        </label>
+        <p className="mt-1 text-xs text-slate-400">
+          Faqat o'quvchilar reytingiga ta'sir qiladi. «Sababli» sabab bilan qoldirilgan birinchi shuncha o'quv kuni
+          davomatni pasaytirmaydi, keyingilari — oddiy kelmaslik. «Maktab nomidan» (olimpiada, musobaqa) — hech
+          qachon hisobga olinmaydi. Boshqa davomat hisobotlari o'zgarmaydi.
+        </p>
       </div>
 
       <h3 className="mb-1 mt-6 text-sm font-medium text-slate-700">Kech keldi sabablari</h3>

@@ -247,8 +247,9 @@ function Formula({ data }: { data: LeaderboardData }) {
       <Trophy className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <span>
         Ball (0–100) = baholar {w.grades}% (yo'nalish o'quvchisida — oraliq testlar o'rtacha foizi) · davomat {w.attendance}% · oylik test {w.monthly}% (blok testlar ham) · gamifikatsiya{' '}
-        {w.behaviour}% ({w.behaviourFull} ball — to'liq). Ma'lumoti yo'q qism hisobga olinmaydi, uning ulushi qolganlariga
-        bo'linadi. Kam baho sinf o'rtachasiga tortiladi. Jami = ball + qo'shimcha ballar. Maktabda{' '}
+        {w.behaviour}% (sinfdagi eng yuqori ball — to'liq, kamida {w.behaviourFull}). Sababli kelmaslik o'quv yilida{' '}
+        {w.excusedDayLimit ?? 10} kungacha davomatga ta'sir qilmaydi, olimpiada/musobaqa — hech qachon. Ma'lumoti yo'q
+        qism hisobga olinmaydi, uning ulushi qolganlariga bo'linadi. Kam baho sinf o'rtachasiga tortiladi. Jami = ball + qo'shimcha ballar. Maktabda{' '}
         {data.newcomer.minDays} kundan kam yoki {data.newcomer.minMarks} tadan kam bahosi bor o'quvchi «yangi» — o'rin
         olmaydi.
       </span>
@@ -325,13 +326,21 @@ function BoardTable({ rows, onAward }: { rows: LeaderboardRow[]; onAward: (r: Le
                     {fmt(r.grades, 2)}
                   </td>
                 )}
-                <td className="px-4 py-3 text-right" title={`${r.lessons} darsdan ${r.absent} tasida yo'q`}>
+                <td
+                  className="px-4 py-3 text-right"
+                  title={
+                    `${r.lessons} darsdan ${r.absent} tasida yo'q` +
+                    (r.excusedDays ? ` · ${r.excusedDays} kun sababli — hisobga olinmadi` : '')
+                  }
+                >
                   {r.attendance == null ? '—' : `${fmt(r.attendance)}%`}
                 </td>
                 <td className="px-4 py-3 text-right" title={`${r.monthlyCount} ta natija`}>
                   {fmt(r.monthlyTest)}
                 </td>
-                <td className="px-4 py-3 text-right">{r.behaviour}</td>
+                <td className="px-4 py-3 text-right" title={`Sinfda to'liq ball: ${r.behaviourFull ?? 300}`}>
+                  {r.behaviour}
+                </td>
                 <td
                   className={cn(
                     'px-4 py-3 text-right font-medium',

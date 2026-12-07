@@ -398,15 +398,19 @@ public record SetQuarterGradeRequest(string ClassId, string SubjectId, int Quart
 /// <summary>GradesOpen — o'qituvchilarga shu chorak bahosini kiritish ochiqmi (admin boshqaradi).</summary>
 public record QuarterPeriodDto(int Quarter, string StartDate, string EndDate, bool GradesOpen);
 public record LessonTimeDto(int Period, string StartTime, string EndTime);
-public record AbsenceReasonDto(string Id, string Name, string Short, bool IsLate);
+/// <param name="Excuse">Reytingdagi turi (<see cref="AbsenceReason.Excuse"/>), raqam: 0 oddiy, 1 sababli,
+/// 2 maktab nomidan. Saqlashda null — o'zgarmaydi (bu maydonni bilmaydigan eski mijoz).</param>
+public record AbsenceReasonDto(string Id, string Name, string Short, bool IsLate, SchoolLms.Domain.AbsenceExcuse? Excuse = null);
 /// <param name="BellSchedules">Qo'shimcha qo'ng'iroq jadvallari — sinf/guruh shu ro'yxatdagi jadvalga
 /// biriktirilgan bo'lsa, uning vaqtlari <paramref name="LessonTimes"/> o'rniga shundan (2026-10-11).</param>
+/// <param name="LeaderboardExcusedDays">Reyting: yilda shuncha kungacha sababli kelmaslik hisobga olinmaydi.</param>
 public record SchoolSettingsDto(
     List<QuarterPeriodDto> Quarters, List<LessonTimeDto> LessonTimes, List<AbsenceReasonDto> AbsenceReasons,
-    List<BellScheduleDto>? BellSchedules = null);
+    List<BellScheduleDto>? BellSchedules = null, int? LeaderboardExcusedDays = null);
 public record SaveQuartersRequest(List<QuarterPeriodDto> Quarters);
 public record SaveLessonTimesRequest(List<LessonTimeDto> LessonTimes);
-public record SaveAbsenceReasonsRequest(List<AbsenceReasonDto> AbsenceReasons);
+/// <param name="LeaderboardExcusedDays">null — o'zgarmaydi.</param>
+public record SaveAbsenceReasonsRequest(List<AbsenceReasonDto> AbsenceReasons, int? LeaderboardExcusedDays = null);
 
 /* ---------- Schedule templates ---------- */
 /// <summary>Bitta dars katagi. SubGroup: 0 = butun sinf, 1 = 1-guruh, 2 = 2-guruh.</summary>

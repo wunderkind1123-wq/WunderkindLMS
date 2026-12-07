@@ -134,6 +134,10 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("id");
 
+                    b.Property<int>("Excuse")
+                        .HasColumnType("integer")
+                        .HasColumnName("excuse");
+
                     b.Property<bool>("IsLate")
                         .HasColumnType("boolean")
                         .HasColumnName("is_late");
@@ -10787,6 +10791,10 @@ namespace SchoolLms.Infrastructure.Migrations
                     b.Property<int>("LateGraceMinutes")
                         .HasColumnType("integer")
                         .HasColumnName("late_grace_minutes");
+
+                    b.Property<int>("LeaderboardExcusedDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("leaderboard_excused_days");
 
                     b.Property<bool>("MakeAttendanceReasonRequired")
                         .ValueGeneratedOnAdd()

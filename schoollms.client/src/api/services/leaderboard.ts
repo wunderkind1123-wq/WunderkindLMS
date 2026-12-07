@@ -41,6 +41,10 @@ export interface LeaderboardRow {
   isNew: boolean
   /** Shu o'quv yilida maktabdagi kunlari. */
   daysIn: number
+  /** Gamifikatsiyada to'liq ball — sinfdagi eng yuqori ball, kamida 300 (2026-12-07). */
+  behaviourFull?: number
+  /** Davomatda hisobga olinmagan sababli kunlar (2026-12-07). */
+  excusedDays?: number
 }
 
 export interface LeaderboardScope {
@@ -51,7 +55,7 @@ export interface LeaderboardScope {
 export interface LeaderboardData {
   from: string
   to: string
-  weights: { grades: number; attendance: number; monthly: number; behaviour: number; behaviourFull: number }
+  weights: { grades: number; attendance: number; monthly: number; behaviour: number; behaviourFull: number; excusedDayLimit?: number }
   /** Reytingda o'rin olish sharti: kamida shuncha kun va shuncha baho. */
   newcomer: { minDays: number; minMarks: number }
   classes: LeaderboardScope[]
