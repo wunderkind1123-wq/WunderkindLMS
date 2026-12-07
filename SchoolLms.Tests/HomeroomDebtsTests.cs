@@ -159,6 +159,48 @@ public class HomeroomDebtsTests(ApiFixture fixture)
         Assert.Equal(w.TeacherUserId, Assert.Single(adminHistory).CreatedBy);
     }
 
+    [Fact]
+    public async Task Vada_sanasi_rahbar_va_adminda_buzilgani_korinadi()
+    {
+        // Client, 2026-12-07: the teacher may record the date the parent promised to pay; once it passes
+        // and the pupil still owes, both the teacher and the admin see "Va'da buzildi".
+        var w = await SeedAsync();
+        var today = AppClock.Today;
+
+        // A past date is refused at the door; a future one is kept and is not broken yet.
+        Assert.Equal(HttpStatusCode.BadRequest, (await w.Teacher.PostAsJsonAsync($"{Url}/{w.Ali}/comments",
+            new { comment = "Kecha to'lardi", promisedOn = today.AddDays(-1).ToString("yyyy-MM-dd") })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await w.Teacher.PostAsJsonAsync($"{Url}/{w.Ali}/comments",
+            new { comment = "Oylikdan keyin", promisedOn = today.AddDays(5).ToString("yyyy-MM-dd") })).StatusCode);
+
+        await fixture.Api.WithDbAsync(async db =>
+        {
+            // Doniyor (owes): promised yesterday → broken. Bobur (owes nothing): a past promise is not broken.
+            // A promise written before the field came back (BrokenPromiseScan.CountsFrom) does not count at all.
+            db.DebtorActions.AddRange(
+                new DebtorAction { StudentId = w.Doniyor, Comment = "Kecha to'layman dedi", PromisedOn = today.AddDays(-1), CreatedBy = w.TeacherUserId, CreatedAt = AppClock.NowInstant },
+                new DebtorAction { StudentId = w.Bobur, Comment = "To'ladi", PromisedOn = today.AddDays(-1), CreatedBy = w.TeacherUserId, CreatedAt = AppClock.NowInstant },
+                new DebtorAction { StudentId = w.Ali, Comment = "Eski va'da", PromisedOn = new DateOnly(2026, 9, 10), CreatedBy = w.TeacherUserId, CreatedAt = BrokenPromiseScan.CountsFrom.AddDays(-80) });
+            await db.SaveChangesAsync();
+        });
+
+        var pupils = (await w.Teacher.GetFromJsonAsync<HomeroomDebtsDto>(Url))!.Pupils.ToDictionary(p => p.StudentId);
+        Assert.Equal(today.AddDays(5), pupils[w.Ali].PromisedOn);
+        Assert.False(pupils[w.Ali].PromiseBroken);
+        Assert.Equal(today.AddDays(-1), pupils[w.Doniyor].PromisedOn);
+        Assert.True(pupils[w.Doniyor].PromiseBroken);
+        Assert.False(pupils[w.Bobur].PromiseBroken);
+
+        // The admin sees the same verdict, and the admin's window refuses a past date too.
+        using var admin = await fixture.Api.ClientAsAsync(Roles.Admin);
+        var rows = (await admin.GetFromJsonAsync<List<SchoolLms.Application.Dtos.Billing.DebtorWorkflowRowDto>>(
+            "/api/admin/finance/debtors/workflow"))!.ToDictionary(r => r.StudentId);
+        Assert.True(rows[w.Doniyor].PromiseBroken);
+        Assert.False(rows[w.Ali].PromiseBroken);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync($"/api/admin/finance/debtors/{w.Ali}/actions",
+            new { comment = "x", promisedOn = today.AddDays(-2).ToString("yyyy-MM-dd") })).StatusCode);
+    }
+
     private static async Task<List<List<string>>> SheetAsync(HttpClient client, string query)
     {
         var res = await client.GetAsync($"{Url}/export{query}");

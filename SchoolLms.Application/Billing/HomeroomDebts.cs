@@ -38,11 +38,14 @@ public record HomeroomDebtsDto(
 /// <param name="LastCommentAt">When it was written.</param>
 /// <param name="LastCommentBy">Who wrote it.</param>
 /// <param name="CommentCount">Live comments on the pupil.</param>
+/// <param name="PromisedOn">The latest payment date the parent promised (client, 2026-12-07) — written by the
+/// teacher or the admin, one history; only promises written since <see cref="BrokenPromiseScan.CountsFrom"/>.</param>
+/// <param name="PromiseBroken">The promised date has passed and the pupil still owes.</param>
 public record HomeroomDebtRowDto(
     string StudentId, string FullName, string Group, string? ParentPhone,
     bool IsDebtor, int DaysOverdue, IReadOnlyList<HomeroomUnpaidMonthDto> UnpaidMonths,
     string? LastComment = null, DateTimeOffset? LastCommentAt = null, string? LastCommentBy = null,
-    int CommentCount = 0);
+    int CommentCount = 0, DateOnly? PromisedOn = null, bool PromiseBroken = false);
 
 /// <summary>One unpaid invoice month (no amount — 2026-10-30).</summary>
 public record HomeroomUnpaidMonthDto(DateOnly Month);
@@ -94,10 +97,16 @@ public static class HomeroomDebts
         // kerak") — the same debtor_actions the admin's "Qarzdorlar → Izoh" writes and reads.
         var comments = (await db.DebtorActions.AsNoTracking()
                 .Where(a => ids.Contains(a.StudentId) && a.DeletedAt == null)
-                .Select(a => new { a.StudentId, a.Comment, a.CreatedAt, a.CreatedBy })
+                .Select(a => new { a.StudentId, a.Comment, a.CreatedAt, a.CreatedBy, a.PromisedOn })
                 .ToListAsync(ct))
             .GroupBy(a => a.StudentId, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => (Last: g.MaxBy(a => a.CreatedAt)!, Count: g.Count()), StringComparer.Ordinal);
+            .ToDictionary(g => g.Key, g => (
+                Last: g.MaxBy(a => a.CreatedAt)!,
+                Count: g.Count(),
+                // The latest promise (a later comment without a date does not cancel it) — as BrokenPromiseScan.
+                Promise: g.Where(a => a.PromisedOn != null && a.CreatedAt >= BrokenPromiseScan.CountsFrom)
+                    .MaxBy(a => a.CreatedAt)?.PromisedOn), StringComparer.Ordinal);
+        var today = AppClock.Today;
         var authorIds = comments.Values.Select(c => c.Last.CreatedBy).Distinct(StringComparer.Ordinal).ToList();
         var authors = await db.Users.AsNoTracking()
             .Where(u => authorIds.Contains(u.Id))
@@ -108,16 +117,20 @@ public static class HomeroomDebts
             {
                 debtors.TryGetValue(p.Id, out var d);
                 var commented = comments.TryGetValue(p.Id, out var c);
+                var isDebtor = d is not null && d.Debt > 0m;
+                var promise = commented ? c.Promise : null;
                 return new HomeroomDebtRowDto(
                     p.Id, p.FullName, p.Group, string.IsNullOrWhiteSpace(p.ParentPhone) ? null : p.ParentPhone,
-                    d is not null && d.Debt > 0m, d?.DaysOverdue ?? 0,
+                    isDebtor, d?.DaysOverdue ?? 0,
                     d is null ? [] : [.. months.GetValueOrDefault(p.Id, []).Select(m => new HomeroomUnpaidMonthDto(m.Month))],
                     commented ? c.Last.Comment : null,
                     commented ? c.Last.CreatedAt : null,
                     commented ? authors.GetValueOrDefault(c.Last.CreatedBy, "Noma'lum") : null,
-                    commented ? c.Count : 0);
+                    commented ? c.Count : 0,
+                    promise, isDebtor && promise < today);
             })
             .OrderByDescending(r => r.IsDebtor)
+            .ThenByDescending(r => r.PromiseBroken)
             .ThenByDescending(r => r.DaysOverdue)
             .ThenBy(r => r.FullName, StringComparer.Ordinal)
             .ToList();

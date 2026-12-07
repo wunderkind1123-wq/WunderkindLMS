@@ -137,8 +137,12 @@ export const teacherApi = {
   homeroomDebtComments: (studentId) =>
     api.get(`${BASE}/homeroom/debts/${encodeURIComponent(studentId)}/comments`),
   /** Izoh yozish: `{ comment }` — ota-ona bilan nima kelishildi. */
-  addHomeroomDebtComment: (studentId, comment) =>
-    api.post(`${BASE}/homeroom/debts/${encodeURIComponent(studentId)}/comments`, { comment }),
+  // promisedOn — ota-ona va'da bergan to'lov sanasi, "yyyy-mm-dd" (ixtiyoriy, 2026-12-07).
+  addHomeroomDebtComment: (studentId, comment, promisedOn) =>
+    api.post(`${BASE}/homeroom/debts/${encodeURIComponent(studentId)}/comments`, {
+      comment,
+      promisedOn: promisedOn || null,
+    }),
 
   homeroomDebtsToTelegram: ({ group, all } = {}) =>
     api.post(`${BASE}/homeroom/debts/telegram${qs({ group, all: all || undefined })}`),

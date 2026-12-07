@@ -62,6 +62,27 @@ public sealed class BrokenPromiseScan(IAppDbContext db)
     public const int MaxRows = 500;
 
     /// <summary>
+    /// Shu lahzadan OLDIN yozilgan va'dalar hisobga olinmaydi (mijoz, 2026-12-07). Va'da sanasi
+    /// 2026-09-19 da oynalardan olib tashlangan edi ("shunchaki izoh yozilsa yetadi"); 12-07 da
+    /// sinf rahbari va admin oynasiga qaytdi. Undan oldingi eski va'dalar oylar oldin o'tib ketgan —
+    /// ular birdaniga "Va'da buzildi" bo'lib chiqmasligi uchun faqat yangilari sanaladi.
+    /// </summary>
+    // 2026-12-07 00:00 Toshkent = 12-06 19:00 UTC. Offset 0 SHART: Npgsql timestamptz ga faqat UTC yozadi va solishtiradi.
+    public static readonly DateTimeOffset CountsFrom = new(2026, 12, 6, 19, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// Oynadan kiritilgan va'da bugundan oldin bo'la olmaydi (mijoz, 2026-12-07) — o'tgan sana darhol
+    /// "buzilgan" bo'lib chiqardi. Faqat sinf rahbari va admin oynasining HTTP kirishida tekshiriladi.
+    /// </summary>
+    public static void RejectPast(DateOnly? promised)
+    {
+        if (promised is { } p && p < AppClock.Today)
+            throw BillingRuleException.Invalid(
+                "promise_in_past",
+                $"Va'da sanasi o'tib ketgan ({p:dd.MM.yyyy}). Bugungi yoki keyingi sanani tanlang.");
+    }
+
+    /// <summary>
     /// O'tib ketgan va'dalar, eng eskisidan (ya'ni eng uzoq kutilganidan)
     /// boshlab. Qarzi yopilganlar ro'yxatga TUSHMAYDI.
     /// </summary>
@@ -208,7 +229,7 @@ public sealed class BrokenPromiseScan(IAppDbContext db)
     private async Task<List<DebtorAction>> LatestPromisesAsync(CancellationToken ct)
     {
         var promises = db.DebtorActions.AsNoTracking()
-            .Where(a => a.DeletedAt == null && a.PromisedOn != null);
+            .Where(a => a.DeletedAt == null && a.PromisedOn != null && a.CreatedAt >= CountsFrom);
 
         var rows = await promises
             .Where(a => !promises.Any(b => b.StudentId == a.StudentId && b.CreatedAt > a.CreatedAt))

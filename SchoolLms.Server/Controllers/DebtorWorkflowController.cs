@@ -142,8 +142,11 @@ public sealed class DebtorWorkflowController(AppDbContext db) : ControllerBase
     [HttpPost("debtors/{studentId}/actions")]
     public async Task<ActionResult<DebtorActionDto>> AddAction(
         string studentId, [FromBody] CreateDebtorActionRequest request,
-        CancellationToken ct = default) =>
-        Ok(await _workflow.AddActionAsync(studentId, request, Actor, ct));
+        CancellationToken ct = default)
+    {
+        BrokenPromiseScan.RejectPast(request.PromisedOn);
+        return Ok(await _workflow.AddActionAsync(studentId, request, Actor, ct));
+    }
 
     /// <summary>
     /// Amalni YUMSHOQ o'chiradi (<c>deleted_at</c>). Qator bazada qoladi —

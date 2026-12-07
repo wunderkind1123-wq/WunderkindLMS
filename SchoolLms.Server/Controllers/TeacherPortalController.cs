@@ -225,8 +225,9 @@ public class TeacherPortalController(
     }
 
     /// <summary>
-    /// Rahbar izoh yozadi — faqat matn (admin oynasi kabi: holat va va'da sanasi yo'q). Kim yozgani
-    /// JWT'dan; bo'sh izoh — 400. O'chirish rahbarga berilmagan: tarixni admin boshqaradi.
+    /// Rahbar izoh yozadi: matn (majburiy) va ota-ona va'da bergan to'lov sanasi (ixtiyoriy, mijoz
+    /// 2026-12-07; bugundan oldin — 400). Holat yo'q. Kim yozgani JWT'dan; bo'sh izoh — 400.
+    /// O'chirish rahbarga berilmagan: tarixni admin boshqaradi.
     /// </summary>
     [HttpPost("homeroom/debts/{studentId}/comments")]
     [BillingFault]
@@ -235,8 +236,11 @@ public class TeacherPortalController(
     {
         var t = await Me();
         if (t?.UserId is null || !await LeadsPupilAsync(t, studentId, ct)) return NotFound();
+        BrokenPromiseScan.RejectPast(request.PromisedOn);
         return Ok(await new DebtorWorkflowService(db).AddActionAsync(
-            studentId, new SchoolLms.Application.Dtos.Billing.CreateDebtorActionRequest(request.Comment), t.UserId, ct));
+            studentId,
+            new SchoolLms.Application.Dtos.Billing.CreateDebtorActionRequest(request.Comment, PromisedOn: request.PromisedOn),
+            t.UserId, ct));
     }
 
     /// <summary>O'quvchi rahbarlikdagi sinf yoki yo'nalish guruhidami — qarzlar kartasi va qizil ro'yxat bilan bir doira.</summary>
@@ -246,7 +250,7 @@ public class TeacherPortalController(
         return groupOf.ContainsKey(studentId);
     }
 
-    public sealed record HomeroomDebtCommentRequest(string Comment);
+    public sealed record HomeroomDebtCommentRequest(string Comment, DateOnly? PromisedOn = null);
 
     /// <summary>
     /// Rahbarning ro'yxati Excel'da — ekrandagi filtr bilan: <paramref name="group"/> (sinf yoki guruh,

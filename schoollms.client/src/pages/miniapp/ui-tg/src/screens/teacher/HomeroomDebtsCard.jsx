@@ -150,6 +150,7 @@ export function HomeroomDebtsSheet({ initialFilter = 'debtors', onClose }) {
   // Hamma raqam tanlangan sinf/guruh bo'yicha — ekran va Excel bir xil narsani ko'rsatsin.
   const inGroup = d ? d.pupils.filter((p) => !group || p.group === group) : []
   const debtors = inGroup.filter((p) => p.isDebtor)
+  const broken = inGroup.filter((p) => p.promiseBroken).length
   const shown = filter === 'debtors' ? debtors : inGroup
 
   const pickGroup = (g) => {
@@ -248,6 +249,7 @@ export function HomeroomDebtsSheet({ initialFilter = 'debtors', onClose }) {
               items={[
                 { label: 'Qarzdorlar', value: String(debtors.length), note: "o'quvchi" },
                 { label: "Qarzi yo'q", value: String(inGroup.length - debtors.length), note: `${inGroup.length} tadan` },
+                ...(broken > 0 ? [{ label: "Va'dasi buzilgan", value: String(broken), note: "o'quvchi" }] : []),
               ]}
             />
 
@@ -335,6 +337,7 @@ function PupilRow({ p, score, showGroup, onOpen }) {
             {p.parentPhone}
           </a>
         )}
+        <PromiseLine p={p} />
         {p.lastComment ? (
           <p className="mt-1.5 flex items-start gap-1.5 text-[13px] text-slate-500">
             <MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -361,6 +364,7 @@ function PupilRow({ p, score, showGroup, onOpen }) {
 function PupilView({ p, onSaved }) {
   const history = useAsync(() => teacherApi.homeroomDebtComments(p.studentId), [p.studentId])
   const [comment, setComment] = useState('')
+  const [promisedOn, setPromisedOn] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const saveRef = useRef(null)
@@ -379,9 +383,10 @@ function PupilView({ p, onSaved }) {
     setBusy(true)
     setError(null)
     try {
-      await teacherApi.addHomeroomDebtComment(p.studentId, comment.trim())
+      await teacherApi.addHomeroomDebtComment(p.studentId, comment.trim(), promisedOn)
       hapticNotify('success')
       setComment('')
+      setPromisedOn('')
       history.reload()
       onSaved()
     } catch (e) {
@@ -407,6 +412,7 @@ function PupilView({ p, onSaved }) {
             )}
           </div>
           {p.daysOverdue > 0 && <p className="text-[13px] text-red-500">{p.daysOverdue} kun kechikkan</p>}
+          <PromiseLine p={p} />
           {p.unpaidMonths.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {p.unpaidMonths.map((m) => (
@@ -445,6 +451,21 @@ function PupilView({ p, onSaved }) {
             placeholder="Masalan: onasiga qo'ng'iroq qilindi, oylik olgach 5-noyabrgacha to'lashini aytdi"
             className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-[15px]"
           />
+          <label className="block">
+            <span className="text-[13px] text-slate-500">Ota-ona to'lashga va'da bergan sana (ixtiyoriy)</span>
+            <input
+              type="date"
+              value={promisedOn}
+              min={todayIso()}
+              onChange={(e) => setPromisedOn(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-[15px]"
+            />
+          </label>
+          {promisedOn && (
+            <p className="text-[12px] text-slate-400">
+              Shu kungacha to'lanmasa, o'quvchi «Va'da buzildi» bo'lib ko'rinadi (sizda va ma'muriyatda).
+            </p>
+          )}
           {error && <p className="text-[13px] text-red-600">{error}</p>}
           <button
             ref={saveRef}
@@ -470,6 +491,9 @@ function PupilView({ p, onSaved }) {
             {actions.map((a) => (
               <div key={a.id} className="border-t border-slate-100 px-4 py-3 first:border-t-0">
                 <p className="whitespace-pre-line break-words text-[14px] text-slate-700">{a.comment}</p>
+                {a.promisedOn && (
+                  <p className="mt-0.5 text-[13px] font-medium text-slate-600">Va'da: {shortDate(a.promisedOn)}</p>
+                )}
                 <p className="mt-0.5 text-[12px] text-slate-400">
                   {a.createdByName} · {dateTime(a.createdAt)}
                 </p>
@@ -483,6 +507,34 @@ function PupilView({ p, onSaved }) {
       </p>
     </>
   )
+}
+
+/**
+ * Ota-ona va'dasi (2026-12-07): "Va'da: 15.12" yoki — sana o'tib, qarz hali ochiq bo'lsa — qizil
+ * "Va'da buzildi". Hukmni server chiqaradi (`promiseBroken`), bu yerda faqat chiziladi.
+ */
+function PromiseLine({ p }) {
+  if (!p.promisedOn) return null
+  return p.promiseBroken ? (
+    <p className="mt-1.5 inline-flex rounded-lg bg-red-600 px-2 py-0.5 text-[12px] font-semibold text-white">
+      Va'da buzildi · {shortDate(p.promisedOn)}
+    </p>
+  ) : (
+    p.isDebtor && <p className="mt-1.5 text-[12px] font-medium text-slate-600">Va'da: {shortDate(p.promisedOn)}</p>
+  )
+}
+
+/** "2026-12-15" → "15.12.2026". */
+function shortDate(iso) {
+  const [y, m, d] = String(iso).split('-')
+  return d && m && y ? `${d}.${m}.${y}` : iso
+}
+
+/** Qurilmaning bugungi sanasi, "yyyy-mm-dd" — sana tanlagichda o'tgan kunlarni yopish uchun. */
+function todayIso() {
+  const t = new Date()
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`
 }
 
 function monthsLine(p) {
