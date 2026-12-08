@@ -96,13 +96,24 @@ function MyPlace({ me, scope }) {
           {scope.myRank === 1 ? <Crown className="h-6 w-6" /> : <Trophy className="h-6 w-6" />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[26px] font-extrabold leading-none">
-            {scope.myRank ?? '—'}
-            <span className="text-[16px] font-bold">-o'rin</span>
-          </p>
-          <p className="mt-1 text-[13px] text-slate-500">
-            {scope.kind === 'class' ? `${scope.name} sinfdagi` : `«${scope.name}» yo'nalishidagi`} {scope.count} o'quvchidan
-          </p>
+          {me.isNew ? (
+            <>
+              <p className="text-[22px] font-extrabold leading-none">Yangi o'quvchi</p>
+              <p className="mt-1 text-[13px] text-slate-500">
+                {me.isTrack ? "Kamida 2 hafta o'qigach" :"Kamida 2 hafta o'qib, 10 ta baho olgach"} reytingda o'rin oladi
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-[26px] font-extrabold leading-none">
+                {scope.myRank ?? '—'}
+                <span className="text-[16px] font-bold">-o'rin</span>
+              </p>
+              <p className="mt-1 text-[13px] text-slate-500">
+                {scope.kind === 'class' ? `${scope.name} sinfdagi` : `«${scope.name}» yo'nalishidagi`} {scope.count} o'quvchidan
+              </p>
+            </>
+          )}
         </div>
         <div className="shrink-0 text-right">
           <p className="text-[22px] font-extrabold leading-none">{fmt(me.total)}</p>
@@ -135,7 +146,9 @@ function Ranking({ scope }) {
           <span
             className={
               'flex h-8 min-w-8 shrink-0 items-center justify-center rounded-full px-1.5 text-[13px] font-bold ' +
-              (r.rank === 1
+              (r.rank == null
+                ? 'bg-sky-50 text-[11px] text-sky-600'
+                : r.rank === 1
                 ? 'bg-amber-400 text-white'
                 : r.rank === 2
                   ? 'bg-slate-400 text-white'
@@ -144,7 +157,7 @@ function Ranking({ scope }) {
                     : 'bg-slate-100 text-slate-500')
             }
           >
-            {r.rank}
+            {r.rank ?? 'Yangi'}
           </span>
           <div className="min-w-0 flex-1">
             <p className={'truncate text-[15px] ' + (r.isMe ? 'font-bold' : 'font-medium')}>{r.fullName}</p>

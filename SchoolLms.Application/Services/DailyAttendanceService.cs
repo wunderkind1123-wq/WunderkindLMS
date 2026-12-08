@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SchoolLms.Application.Abstractions;
 using SchoolLms.Application.Dtos;
@@ -440,7 +441,181 @@ public sealed class DailyAttendanceService(IAppDbContext db)
         // A late reason with points takes over from the «K» mark's automatic entry (HomeworkDisciplinePoints).
         await HomeworkDisciplinePoints.SyncAsync(db, req.ClassId, req.SubjectId,
             [.. students.Select(s => (s.Id, req.Date, req.Period))], ct);
+
+        // A screen opened before the duty officer's "maktabga kechikib keldi" penalty sends those pupils
+        // unmarked: the penalty says they were late, so it is put back (only on their first lesson —
+        // SyncSchoolLateAsync decides). A reason the nurse chose herself is never overridden.
+        var unmarked = students.Where(s => byStudent.GetValueOrDefault(s.Id) is null).Select(s => s.Id).ToList();
+        if (unmarked.Count > 0)
+        {
+            var lateComers = (await db.DisciplinePoints.AsNoTracking()
+                    .Where(p => unmarked.Contains(p.StudentId) && p.CreatedAt.StartsWith(req.Date))
+                    .Select(p => new { p.StudentId, p.ReasonName }).ToListAsync(ct))
+                .Where(p => IsSchoolLateReason(p.ReasonName)).Select(p => p.StudentId).Distinct().ToList();
+            foreach (var studentId in lateComers) await SyncSchoolLateAsync(studentId, day, ct);
+        }
         return null;
+    }
+
+    // -----------------------------------------------------------------
+    //  "Maktabga kechikib keldi" jarimasi → hamshira davomatida "Kech qoldi"
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// The day this link starts (client, 2026-12-02: "bugundan"): older penalties are not carried over.
+    /// </summary>
+    public static readonly DateOnly SchoolLateSince = new(2026, 12, 2);
+
+    /// <summary>
+    /// The gamification reason the morning duty officer gives at the gate ("Farzandingiz maktabga
+    /// kechikib keldi"). Told by its name — the catalogue is the school's and has no flag for it
+    /// (the same approach as <see cref="ResolveReasons"/>). "Darsga kechikdi" — a teacher's
+    /// per-lesson penalty — is not it.
+    /// </summary>
+    public static bool IsSchoolLateReason(string? reasonName) =>
+        reasonName is not null
+        && reasonName.Replace('’', '\'').Replace('`', '\'')
+            .Contains("maktabga kechik", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Keeps the nurse's roll-call in step with the "maktabga kechikib keldi" penalty (client,
+    /// 2026-12-02: "jarima bali qo'yilsa hamshira davomat qilganda o'sha o'quvchi kechikdi bo'lib
+    /// ko'rinishi kerak" — the statistics showed no late pupils at all). While the pupil has such a
+    /// penalty on <paramref name="day"/>, their FIRST lesson of the day carries the late reason —
+    /// an empty mark or an absence mark is replaced (the pupil did come). When the last such penalty
+    /// is taken back, a late mark there is cleared; any other reason the nurse put is left alone.
+    /// The journal row is the only record — statistics, reports and the nurse's screen read it.
+    /// Call it after the penalty is saved or removed. Never throws on missing timetable data.
+    /// </summary>
+    public async Task SyncSchoolLateAsync(string studentId, DateOnly day, CancellationToken ct = default)
+    {
+        var iso = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var lateReason = await db.AbsenceReasons.AsNoTracking().Where(r => r.IsLate)
+            .OrderBy(r => r.Name).FirstOrDefaultAsync(ct);
+        if (lateReason is null) return;
+
+        var penalties = await db.DisciplinePoints.AsNoTracking()
+            .Where(p => p.StudentId == studentId && p.CreatedAt.StartsWith(iso))
+            .Select(p => p.ReasonName).ToListAsync(ct);
+        var wanted = penalties.Any(IsSchoolLateReason);
+
+        var first = await FirstLessonAsync(studentId, day, ct);
+        if (first is null) return;
+        var (owner, lesson, subGroup) = first.Value;
+
+        var row = await db.JournalEntries.FirstOrDefaultAsync(e =>
+            e.ClassId == owner.Id && e.Date == iso && e.SubjectId == lesson.SubjectId
+            && e.Period == lesson.Period && e.OwnerKind == owner.Kind && e.StudentId == studentId, ct);
+        var lateIds = (await db.AbsenceReasons.AsNoTracking().Where(r => r.IsLate)
+            .Select(r => r.Id).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+
+        if (wanted)
+        {
+            if (row?.ReasonId is { } has && lateIds.Contains(has)) return;
+            if (row is null)
+            {
+                var quarter = await QuarterOfAsync(iso, ct);
+                if (quarter is null) return;
+                db.JournalEntries.Add(new JournalEntry
+                {
+                    ClassId = owner.Id, SubjectId = lesson.SubjectId, Quarter = quarter.Value,
+                    StudentId = studentId, Date = iso, Period = lesson.Period,
+                    SubGroup = owner.HasHalves ? subGroup : 0, OwnerKind = owner.Kind,
+                    ReasonId = lateReason.Id,
+                });
+            }
+            else
+            {
+                row.ReasonId = lateReason.Id;
+            }
+        }
+        else
+        {
+            if (row?.ReasonId is not { } has || !lateIds.Contains(has)) return;
+            row.ReasonId = null;
+            if (row.Grade is null && row.Homework == 0 && row.Behavior == 0 && row.Mastery is null)
+                db.JournalEntries.Remove(row);
+        }
+        await db.SaveChangesAsync(ct);
+        await RecountMarkAsync(owner, iso, lesson.SubjectId, lesson.Period, ct);
+        // A late reason with points takes over from the «K» mark's automatic entry, as on the nurse's save.
+        await HomeworkDisciplinePoints.SyncAsync(db, owner.Id, lesson.SubjectId, [(studentId, iso, lesson.Period)], ct);
+    }
+
+    /// <summary>
+    /// What the penalty endpoints call after a penalty is saved, edited or removed: does nothing unless
+    /// one of <paramref name="reasonNames"/> (before / after an edit) is the school-late reason, and a
+    /// failure here never fails the penalty itself — the roll-call can still be fixed by the nurse.
+    /// </summary>
+    public static async Task AfterPenaltyChangeAsync(
+        IAppDbContext db, string studentId, string createdAt, IEnumerable<string?> reasonNames, CancellationToken ct = default)
+    {
+        if (!reasonNames.Any(IsSchoolLateReason)) return;
+        var day = createdAt.Length >= 10 && DateOnly.TryParseExact(createdAt[..10], "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : AppClock.Today;
+        if (day < SchoolLateSince) return;
+        try
+        {
+            await new DailyAttendanceService(db).SyncSchoolLateAsync(studentId, day, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"Kechikish jarimasini davomatga o'tkazib bo'lmadi ({studentId}, {day}): {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The pupil's earliest lesson of the day across their class and their groups (the nurse's own
+    /// view of each, <see cref="ClassDayAsync"/>, so halves and group membership follow her rules).
+    /// </summary>
+    private async Task<(LessonOwner Owner, DailyAttendanceLessonDto Lesson, int SubGroup)?> FirstLessonAsync(
+        string studentId, DateOnly day, CancellationToken ct)
+    {
+        var student = await db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.Id == studentId, ct);
+        if (student is null || student.IsArchived) return null;
+        var iso = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var ownerIds = await db.Classes.AsNoTracking()
+            .Where(c => c.Name == student.ClassName && !c.IsArchived).Select(c => c.Id).ToListAsync(ct);
+        ownerIds.AddRange((await db.StudyGroupMembers.AsNoTracking()
+                .Where(m => m.StudentId == studentId && m.JoinedOn <= day && (m.LeftOn == null || m.LeftOn >= day))
+                .Select(m => m.GroupId).Distinct().ToListAsync(ct))
+            .Select(g => g.ToString()));
+
+        (LessonOwner Owner, DailyAttendanceLessonDto Lesson)? best = null;
+        foreach (var ownerId in ownerIds.Distinct(StringComparer.Ordinal))
+        {
+            var dayView = await ClassDayAsync(ownerId, iso, ct);
+            var lesson = dayView?.Lessons.Where(l => l.StudentIds.Contains(studentId))
+                .OrderBy(l => l.Period).FirstOrDefault();
+            if (lesson is null) continue;
+            if (best is not null && lesson.Period >= best.Value.Lesson.Period) continue;
+            if (await LessonRoster.OwnerAsync(db, ownerId, ct) is { } owner) best = (owner, lesson);
+        }
+        if (best is null) return null;
+
+        var roster = await LessonRoster.ForLessonAsync(db, best.Value.Owner,
+            asOf: best.Value.Owner.IsGroup ? day : null, ct: ct);
+        var subGroup = roster.FirstOrDefault(s => s.Id == studentId)?.SubGroup ?? 0;
+        return (best.Value.Owner, best.Value.Lesson, subGroup);
+    }
+
+    /// <summary>Refreshes the "marked" row's counts of a lesson the nurse has already saved.</summary>
+    private async Task RecountMarkAsync(LessonOwner owner, string iso, string subjectId, int period, CancellationToken ct)
+    {
+        var mark = await db.DailyAttendanceMarks.FirstOrDefaultAsync(m =>
+            m.ClassId == owner.Id && m.Date == iso && m.SubjectId == subjectId && m.Period == period, ct);
+        if (mark is null) return;
+        var lateIds = (await db.AbsenceReasons.AsNoTracking().Where(r => r.IsLate)
+            .Select(r => r.Id).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        var reasons = await db.JournalEntries.AsNoTracking()
+            .Where(e => e.ClassId == owner.Id && e.Date == iso && e.SubjectId == subjectId
+                        && e.Period == period && e.OwnerKind == owner.Kind && e.ReasonId != null)
+            .Select(e => e.ReasonId!).ToListAsync(ct);
+        mark.AbsentCount = reasons.Count(r => !lateIds.Contains(r));
+        mark.LateCount = reasons.Count(r => lateIds.Contains(r));
+        await db.SaveChangesAsync(ct);
     }
 
     // -----------------------------------------------------------------

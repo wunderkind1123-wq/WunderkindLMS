@@ -23,8 +23,10 @@ public class SettingsController(
         var lessonTimes = await db.LessonTimes.OrderBy(t => t.Period)
             .Select(t => new LessonTimeDto(t.Period, t.StartTime, t.EndTime)).ToListAsync();
         var reasons = await db.AbsenceReasons
-            .Select(r => new AbsenceReasonDto(r.Id, r.Name, r.Short, r.IsLate)).ToListAsync();
-        return new SchoolSettingsDto(quarters, lessonTimes, reasons, await BellScheduleService.ListAsync(db));
+            .Select(r => new AbsenceReasonDto(r.Id, r.Name, r.Short, r.IsLate, r.Excuse)).ToListAsync();
+        var excusedDays = await db.SchoolMeta.AsNoTracking().Select(m => (int?)m.LeaderboardExcusedDays).FirstOrDefaultAsync()
+            ?? new SchoolMeta().LeaderboardExcusedDays;
+        return new SchoolSettingsDto(quarters, lessonTimes, reasons, await BellScheduleService.ListAsync(db), excusedDays);
     }
 
     [HttpPut("quarters")]
@@ -349,7 +351,7 @@ public class SettingsController(
         // Mavjud id'larni saqlab qolamiz (jurnal yozuvlari reasonId orqali bog'langan).
         // Intizomiy ball (Points) "Ball sabablar"da belgilanadi — bu yerda qayta yaratilganda
         // id bo'yicha eski ballni saqlab qolamiz (aks holda 0 ga tushib qolardi).
-        var oldPoints = await db.AbsenceReasons.ToDictionaryAsync(r => r.Id, r => r.Points);
+        var old = await db.AbsenceReasons.ToDictionaryAsync(r => r.Id, r => new { r.Points, r.Excuse });
         db.AbsenceReasons.RemoveRange(db.AbsenceReasons);
         db.AbsenceReasons.AddRange(req.AbsenceReasons.Select(r => new AbsenceReason
         {
@@ -357,8 +359,19 @@ public class SettingsController(
             Name = r.Name,
             Short = r.Short,
             IsLate = r.IsLate,
-            Points = oldPoints.GetValueOrDefault(r.Id, 0),
+            Points = old.GetValueOrDefault(r.Id)?.Points ?? 0,
+            // Reytingdagi turi (2026-12-07): kech keldi — har doim oddiy; yuborilmasa — avvalgisi qoladi.
+            Excuse = r.IsLate ? AbsenceExcuse.None
+                : r.Excuse is { } ex && Enum.IsDefined(ex) ? ex
+                : old.GetValueOrDefault(r.Id)?.Excuse ?? AbsenceExcuse.None,
         }));
+        if (req.LeaderboardExcusedDays is { } days)
+        {
+            if (days is < 0 or > 365) return BadRequest(new { message = "Kunlar soni 0 dan 365 gacha bo'lishi kerak." });
+            var meta = await db.SchoolMeta.FirstOrDefaultAsync();
+            if (meta is null) db.SchoolMeta.Add(meta = new SchoolMeta());
+            meta.LeaderboardExcusedDays = days;
+        }
         await db.SaveChangesAsync();
         return NoContent();
     }

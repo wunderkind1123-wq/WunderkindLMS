@@ -200,6 +200,7 @@ public sealed class TeacherDisciplineController(
         }
         db.DisciplinePoints.Add(point);
         await db.SaveChangesAsync(ct);
+        await DailyAttendanceService.AfterPenaltyChangeAsync(db, student.Id, point.CreatedAt, [point.ReasonName], ct);
 
         // The message AFTER the write: a failed send never loses the entry.
         var notified = await Notifier.NotifyAsync(student, reason, point, ct);
@@ -231,6 +232,7 @@ public sealed class TeacherDisciplineController(
             studentId: point.StudentId, teacherId: t.Id);
         db.DisciplinePoints.Remove(point);
         await db.SaveChangesAsync(ct);
+        await DailyAttendanceService.AfterPenaltyChangeAsync(db, point.StudentId, point.CreatedAt, [point.ReasonName], ct);
         return NoContent();
     }
 

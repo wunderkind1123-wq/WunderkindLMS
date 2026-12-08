@@ -423,6 +423,7 @@ public class DisciplineController(
             + (p.Note.Length > 0 ? $": \"{p.Note}\"" : ""),
             after: PointView(p), studentId: student.Id);
         await db.SaveChangesAsync(ct);
+        await DailyAttendanceService.AfterPenaltyChangeAsync(db, student.Id, p.CreatedAt, [name], ct);
 
         // Xabar YOZUVDAN KEYIN: yuborish muvaffaqiyatsiz bo'lsa ham ball saqlanib qolsin.
         // `dr is null` — davomat sababi, unda `notify_parent` ustuni umuman yo'q.
@@ -503,6 +504,9 @@ public class DisciplineController(
                 after: PointView(p), studentId: student.Id);
         }
         await db.SaveChangesAsync(ct);
+
+        foreach (var (student, p) in pairs)
+            await DailyAttendanceService.AfterPenaltyChangeAsync(db, student.Id, p.CreatedAt, [dr.Name], ct);
 
         // Xabarlar YOZUVDAN KEYIN: bittasi yuborilmasa ham, ballarning hammasi allaqachon saqlangan.
         var items = new List<DisciplinePointDto>();
@@ -806,6 +810,8 @@ public class DisciplineController(
                 before: before, after: new { p.ReasonId, p.ReasonName, p.Points, p.Note },
                 studentId: p.StudentId);
             await db.SaveChangesAsync(ct);
+            await DailyAttendanceService.AfterPenaltyChangeAsync(
+                db, p.StudentId, p.CreatedAt, [before.ReasonName, p.ReasonName], ct);
         }
 
         return new DisciplinePointDto(
@@ -826,6 +832,7 @@ public class DisciplineController(
                 studentId: p.StudentId);
             db.DisciplinePoints.Remove(p);
             await db.SaveChangesAsync();
+            await DailyAttendanceService.AfterPenaltyChangeAsync(db, p.StudentId, p.CreatedAt, [p.ReasonName]);
         }
         return NoContent();
     }

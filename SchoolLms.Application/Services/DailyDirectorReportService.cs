@@ -114,11 +114,14 @@ public sealed class DailyDirectorReportService(IAppDbContext db, TelegramService
                   + (m.Missed + m.Marked > 0 ? $", <b>{m.Missed + m.Marked} tasi o'tilmagan</b>" : ""),
             m.GradeCount == 0
                 ? "📝 Baholar: bugun qo'yilmagan"
-                : $"📝 Baholar: {m.GradeCount} ta, o'rtacha {WeeklyReport.Num(m.GradeAverage!.Value)}",
-            m.Game.Count == 0
-                ? "🎮 Gamifikatsiya: bugun ball qo'yilmagan"
-                : $"🎮 Gamifikatsiya: {m.Game.Count} ta yozuv, +{m.GamePlus} / −{m.GameMinus} ball",
+                : $"📝 Baholar: {m.GradeCount} ta, o'rtacha {WeeklyReport.Num(m.GradeAverage!.Value)}, «2» — {m.Ctl.Twos.Count} ta",
+            $"👤 Ustozlar: baho qo'ymagan {m.NoGrades.Count}, ball bermagan {m.NoPoints.Count}"
+                + (m.Ctl.PresenceKnown ? $", kech qolgan/kelmagan {m.Ctl.Presence.Count}" : ""),
+            $"📘 Ish reja: orqada {m.Ctl.PlanLags.Select(l => l.TeacherName).Distinct().Count()}, rejasi yo'q {m.Ctl.PlanMissing.Select(l => l.TeacherName).Distinct().Count()}",
         };
+        if (m.Ctl.Interim.Count > 0)
+            lines.Add($"🧪 Oraliq test: {m.Ctl.Interim.Count - m.Ctl.InterimMissing.Count}/{m.Ctl.Interim.Count} olingan"
+                      + (m.Ctl.InterimMissing.Count > 0 && m.Ctl.WeekEnded ? $", <b>{m.Ctl.InterimMissing.Count} tasi olinmagan</b>" : ""));
         return string.Join('\n', lines);
     }
 

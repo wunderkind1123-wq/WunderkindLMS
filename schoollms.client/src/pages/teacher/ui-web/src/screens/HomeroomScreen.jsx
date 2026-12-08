@@ -211,6 +211,18 @@ export default function HomeroomScreen({ onBack, onNavigate }) {
                             ` · ${debtById[s.studentId].unpaidMonths.map((m) => monthName(m.month)).join(', ')}`}
                         </p>
                       )}
+                      {/* Ota-ona va'dasi (2026-12-07) — hukm serverdan (`promiseBroken`). */}
+                      {debtById[s.studentId]?.isDebtor && debtById[s.studentId].promisedOn && (
+                        <p
+                          className={
+                            'text-[12.5px] font-semibold mt-0.5 ' +
+                            (debtById[s.studentId].promiseBroken ? 'text-danger' : 'text-muted')
+                          }
+                        >
+                          {debtById[s.studentId].promiseBroken ? "Va'da buzildi" : "Va'da"}:{' '}
+                          {String(debtById[s.studentId].promisedOn).split('-').reverse().join('.')}
+                        </p>
+                      )}
                       {/* Qarz izohi (2026-10-29) — yozish Telegram ilovasida: Bugun → Sinfim → o'quvchi. */}
                       {debtById[s.studentId]?.lastComment && (
                         <p className="text-[12px] text-muted mt-0.5 line-clamp-2">

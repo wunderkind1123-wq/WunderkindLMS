@@ -276,6 +276,8 @@ public class MessagesController(
             students = students.Where(s => balances.GetValueOrDefault(s.Id) < 0m).ToList();
             audience += " — qarzdorlar";
         }
+        // {tarkib} — joriy oy hisobi abonementlar bo'yicha (mijoz, 2026-12-02).
+        var bills = await MonthBillLines.ForManyAsync(db, [.. students.Select(s => s.Id)], AppClock.Today);
         var byId = students.ToDictionary(s => s.Id);
         var sids = students.Select(s => s.Id).ToList();
 
@@ -291,7 +293,7 @@ public class MessagesController(
             if (!byId.TryGetValue(r.StudentId, out var s)) continue;
             var message = html.Length == 0
                 ? "📢 <b>Maktab e'loni</b>"
-                : $"📢 <b>Maktab e'loni</b>\n\n{Personalize(html, s, r, balances.GetValueOrDefault(s.Id))}";
+                : $"📢 <b>Maktab e'loni</b>\n\n{Personalize(html, s, r, balances.GetValueOrDefault(s.Id), bills.GetValueOrDefault(s.Id, ""))}";
             // Rasmli e'lon: birinchi chatga fayl, keyingilariga Telegram'ning file_id'si ketadi.
             var ok = photos.Count == 0
                 ? await telegram.SendRichAsync(r.ChatId, message)
@@ -334,7 +336,7 @@ public class MessagesController(
     /// E'lon matnidagi o'rinbosarlarni shu o'quvchi ma'lumotiga moslab almashtiradi.
     /// <paramref name="balance"/> — HISOBLANGAN qoldiq (manfiy = qarz), P1-21.
     /// </summary>
-    private static string Personalize(string template, Student s, TelegramRegistration reg, decimal balance)
+    private static string Personalize(string template, Student s, TelegramRegistration reg, decimal balance, string bill)
     {
         var debt = balance < 0 ? -balance : 0m;
         var parent = string.IsNullOrWhiteSpace(reg.ParentName) ? "Ota-ona" : reg.ParentName;
@@ -347,6 +349,7 @@ public class MessagesController(
         result = ReplaceToken(result, "{ota-ona}", TelegramHtml.Escape(parent));
         result = ReplaceToken(result, "{ota_ona}", TelegramHtml.Escape(parent));
         result = ReplaceToken(result, "{telefon}", TelegramHtml.Escape(reg.Phone));
+        result = ReplaceToken(result, MonthBillLines.Token, TelegramHtml.Escape(bill));
         return result;
     }
 

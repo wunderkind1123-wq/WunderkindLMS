@@ -67,12 +67,15 @@ export async function deleteBellSchedule(id: string): Promise<void> {
   await api.delete(`/admin/settings/bell-schedules/${id}`)
 }
 
-export async function saveAbsenceReasons(absenceReasons: AbsenceReason[]): Promise<void> {
+export async function saveAbsenceReasons(
+  absenceReasons: AbsenceReason[],
+  leaderboardExcusedDays?: number,
+): Promise<void> {
   if (USE_MOCK) {
     await delay(250)
     return
   }
-  await api.put('/admin/settings/absence-reasons', { absenceReasons })
+  await api.put('/admin/settings/absence-reasons', { absenceReasons, leaderboardExcusedDays })
 }
 
 /* ---------- Maktab ma'lumotlari ---------- */

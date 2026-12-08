@@ -26,7 +26,7 @@
  * qizil nishon chizadi.
  */
 import { useMemo, useState } from 'react'
-import { AlertTriangle, Download, MessageSquare, MessageSquarePlus, Users, Wallet } from 'lucide-react'
+import { AlertTriangle, CalendarX, Download, MessageSquare, MessageSquarePlus, Users, Wallet } from 'lucide-react'
 import { useAsync } from '@/hooks/useAsync'
 import { exportDebtorsXlsx, getDebtors } from '@/api/services/financeReports'
 import { getDebtorWorkflow, type DebtorWorkflowRow } from '@/api/services/debtorWorkflow'
@@ -86,6 +86,8 @@ export function DebtorsTab() {
   const [includeArchived, setIncludeArchived] = useState(true)
   const [className, setClassName] = useState('')
   const [search, setSearch] = useState('')
+  /** Faqat va'dasi buzilganlar (2026-12-07) — "Va'dasi buzilgan" kartasi bosilganda. */
+  const [onlyBroken, setOnlyBroken] = useState(false)
 
   // Oy filtri (§2.2 F2.02) — SERVERGA beriladi: "sentyabr qarzi" degani
   // sentyabr hisob-fakturalarining qoldig'i, ya'ni qatorni ekranda kesib
@@ -124,7 +126,7 @@ export function DebtorsTab() {
     [rows],
   )
 
-  const visible = useMemo(() => {
+  const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return rows.filter(
       (r) =>
@@ -132,6 +134,16 @@ export function DebtorsTab() {
         (!q || r.fullName.toLowerCase().includes(q) || r.parentPhone.includes(q)),
     )
   }, [rows, className, search])
+
+  // "Va'da buzildi" hukmi serverniki (`promiseBroken`) — bu yerda faqat sanaladi va filtrlanadi.
+  const brokenCount = useMemo(
+    () => filtered.filter((r) => workflowBy.get(r.studentId)?.promiseBroken).length,
+    [filtered, workflowBy],
+  )
+  const visible = useMemo(
+    () => (onlyBroken && brokenCount > 0 ? filtered.filter((r) => workflowBy.get(r.studentId)?.promiseBroken) : filtered),
+    [filtered, onlyBroken, brokenCount, workflowBy],
+  )
 
   const columns = useMemo(() => categoryColumns(visible), [visible])
 
@@ -251,7 +263,7 @@ export function DebtorsTab() {
         onRetry={refetch}
       >
         <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <StatCard
               label={debtLabel}
               value={formatMoney(totals.debt)}
@@ -287,6 +299,22 @@ export function DebtorsTab() {
               iconColor="text-emerald-600"
               hint="Qarzdor bilan ishlangani belgilangan"
             />
+            <button
+              type="button"
+              onClick={() => setOnlyBroken((v) => !v)}
+              disabled={brokenCount === 0 && !onlyBroken}
+              title={onlyBroken ? 'Hammasini ko\'rsatish' : 'Faqat va\'dasi buzilganlarni ko\'rsatish'}
+              className={cn('rounded-xl text-left transition', onlyBroken && 'ring-2 ring-red-400')}
+            >
+              <StatCard
+                label="Va'dasi buzilgan"
+                value={String(brokenCount)}
+                icon={CalendarX}
+                iconBg="bg-red-50"
+                iconColor="text-red-600"
+                hint={onlyBroken ? 'Filtr yoqiq — bosib o\'chiring' : "Sana o'tgan, qarz to'lanmagan"}
+              />
+            </button>
           </div>
 
           {/*
@@ -420,6 +448,17 @@ export function DebtorsTab() {
                             yoziladi (mijoz, 2026-09-19: va'da ustuni o'rniga
                             izoh). Uzun matn kesiladi, to'lig'i hoverda. */}
                         <td className="px-4 py-3">
+                          {w?.promisedOn && (
+                            <span
+                              className={cn(
+                                'mb-1 inline-block rounded-md px-2 py-0.5 text-xs font-medium',
+                                w.promiseBroken ? 'bg-red-600 text-white' : 'bg-amber-50 text-amber-700',
+                              )}
+                            >
+                              {w.promiseBroken ? "Va'da buzildi" : "Va'da"}:{' '}
+                              {w.promisedOn.split('-').reverse().join('.')}
+                            </span>
+                          )}
                           {w?.lastComment ? (
                             <span
                               className="block max-w-[16rem] truncate text-xs text-slate-600"

@@ -158,11 +158,19 @@ export const getApplicants = async (tab: string, q?: string, vacancyId?: string)
   (await api.get<ApplicantRow[]>(`${A}/applicants`, { params: { tab, q: q || undefined, vacancyId: vacancyId || undefined } })).data
 export const getApplicant = async (id: string) => (await api.get<ApplicantDetail>(`${A}/applicants/${id}`)).data
 
+/**
+ * Markaziy `api` klienti standart `Content-Type: application/json` qo'yadi — shu sarlavha bilan
+ * axios FormData'ni JSON'ga aylantirib yuboradi (CV yo'qoladi, backend [FromForm] endpointi mos
+ * kelmay 404 "API endpoint topilmadi" qaytadi). Shuning uchun multipart sarlavhasi aniq beriladi;
+ * brauzer uni boundary bilan o'zi to'ldiradi.
+ */
+const multipart = { headers: { 'Content-Type': 'multipart/form-data' } }
+
 export async function createApplicant(input: ApplicantInput, cv: File | null): Promise<ApplicantDetail> {
   const fd = new FormData()
   for (const [k, v] of Object.entries(input)) if (v !== null && v !== '') fd.append(k, String(v))
   if (cv) fd.append('cv', cv)
-  return (await api.post<ApplicantDetail>(`${A}/applicants`, fd)).data
+  return (await api.post<ApplicantDetail>(`${A}/applicants`, fd, multipart)).data
 }
 
 export const updateApplicant = async (id: string, input: ApplicantInput) => {
@@ -172,7 +180,7 @@ export const updateApplicant = async (id: string, input: ApplicantInput) => {
 export async function uploadApplicantCv(id: string, cv: File): Promise<void> {
   const fd = new FormData()
   fd.append('cv', cv)
-  await api.post(`${A}/applicants/${id}/cv`, fd)
+  await api.post(`${A}/applicants/${id}/cv`, fd, multipart)
 }
 
 /** The CV through the authenticated client — the file is never public. */

@@ -7,7 +7,8 @@ import { api, USE_MOCK } from '../client'
 export type LeaderboardScopeKind = 'all' | 'class' | 'track'
 
 export interface LeaderboardRow {
-  rank: number
+  /** O'rin; yangi o'quvchi (isNew) — null, o'rin olmaydi. */
+  rank: number | null
   studentId: string
   fullName: string
   classId: string
@@ -15,6 +16,8 @@ export interface LeaderboardRow {
   trackIds: string[]
   /** O'rtacha jurnal bahosi (2–5); yo'q — null. */
   grades: number | null
+  /** Hisobga olingan baho: kam baho sinf o'rtachasiga tortilgan (2026-12-01). */
+  gradesScore: number | null
   gradeCount: number
   /** Yo'nalish o'quvchisi: "baholar" qismi — oraliq testlar o'rtacha foizi (2026-11-10). */
   isTrack: boolean
@@ -34,6 +37,14 @@ export interface LeaderboardRow {
   /** 0–100 vaznli ball. */
   base: number
   total: number
+  /** Yangi o'quvchi: maktabda 14 kundan kam yoki 10 tadan kam baho — o'rin olmaydi (2026-12-01). */
+  isNew: boolean
+  /** Shu o'quv yilida maktabdagi kunlari. */
+  daysIn: number
+  /** Gamifikatsiyada to'liq ball — sinfdagi eng yuqori ball, kamida 300 (2026-12-07). */
+  behaviourFull?: number
+  /** Davomatda hisobga olinmagan sababli kunlar (2026-12-07). */
+  excusedDays?: number
 }
 
 export interface LeaderboardScope {
@@ -44,7 +55,9 @@ export interface LeaderboardScope {
 export interface LeaderboardData {
   from: string
   to: string
-  weights: { grades: number; attendance: number; monthly: number; behaviour: number; behaviourFull: number }
+  weights: { grades: number; attendance: number; monthly: number; behaviour: number; behaviourFull: number; excusedDayLimit?: number }
+  /** Reytingda o'rin olish sharti: kamida shuncha kun va shuncha baho. */
+  newcomer: { minDays: number; minMarks: number }
   classes: LeaderboardScope[]
   tracks: LeaderboardScope[]
   rows: LeaderboardRow[]
@@ -74,6 +87,7 @@ const EMPTY: LeaderboardData = {
   from: '',
   to: '',
   weights: { grades: 40, attendance: 20, monthly: 25, behaviour: 15, behaviourFull: 300 },
+  newcomer: { minDays: 14, minMarks: 10 },
   classes: [],
   tracks: [],
   rows: [],

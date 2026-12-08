@@ -649,6 +649,26 @@ public class AbsenceReason
     /// "Ball sabablar" bo'limida belgilanadi.
     /// </summary>
     public int Points { get; set; }
+    /// <summary>
+    /// Reyting (leaderboard) davomatida bu sabab qanday hisoblanadi (mijoz, 2026-12-07: "o'quvchi
+    /// kasal bo'lib kelmasa ham o'rni pasayadimi"). Faqat REYTINGGA ta'sir qiladi — boshqa davomat
+    /// hisobotlari bu maydonni o'qimaydi. Sukut — <see cref="AbsenceExcuse.None"/> (oddiy kelmaslik).
+    /// </summary>
+    public AbsenceExcuse Excuse { get; set; }
+}
+
+/// <summary>Kelmaslik sababining reytingdagi turi (<see cref="AbsenceReason.Excuse"/>).</summary>
+public enum AbsenceExcuse
+{
+    /// <summary>Oddiy kelmaslik — reyting davomatini pasaytiradi.</summary>
+    None = 0,
+    /// <summary>
+    /// Sababli (kasal, ruxsat bilan...): o'quv yilida birinchi
+    /// <see cref="SchoolMeta.LeaderboardExcusedDays"/> kun hisobga olinmaydi, keyingilari — oddiy kelmaslik.
+    /// </summary>
+    Excused = 1,
+    /// <summary>Maktab nomidan (olimpiada, musobaqa) — hech qachon hisobga olinmaydi, chegaraga ham kirmaydi.</summary>
+    School = 2,
 }
 
 /// <summary>
@@ -1142,6 +1162,13 @@ public class SchoolMeta
     /// (<c>DisciplineIncidents.ScoreSinceAsync</c>).
     /// </summary>
     public string DisciplineScoreSince { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Reyting: o'quv yilida shuncha o'quv kunigacha SABABLI kelmaslik
+    /// (<see cref="AbsenceExcuse.Excused"/>) davomatga ta'sir qilmaydi; keyingi sababli kunlar oddiy
+    /// kelmaslik (mijoz, 2026-12-07: "uzoq kasal bo'lsa reytingi ko'tarilib ketmasligi uchun").
+    /// </summary>
+    public int LeaderboardExcusedDays { get; set; } = 10;
 
     // =======================================================================
     //  O'quv guruhlari — students-parity.md §2.1.4, §4.3 (cut-over).

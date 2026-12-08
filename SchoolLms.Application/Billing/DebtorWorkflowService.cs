@@ -376,7 +376,8 @@ public sealed partial class DebtorWorkflowService(IAppDbContext db)
         var currentStatus = Reduce(statusRows);
 
         // ---- 2. Eng oxirgi VA'DA (oxirgi amalda va'da bo'lmasligi mumkin) ----
-        var promises = live.Where(a => a.PromisedOn != null);
+        // Faqat 2026-12-07 dan keyin yozilgan va'dalar (BrokenPromiseScan.CountsFrom).
+        var promises = live.Where(a => a.PromisedOn != null && a.CreatedAt >= BrokenPromiseScan.CountsFrom);
         var promiseRows = await promises
             .Where(a => !promises.Any(b => b.StudentId == a.StudentId && b.CreatedAt > a.CreatedAt))
             .ToListAsync(ct);

@@ -7,6 +7,10 @@
  * to'lov sanasi" ham bor edi — ikkalasi olib tashlandi, ro'yxatdagi "Va'da"
  * ustuni o'rnini ham izoh egalladi.
  *
+ * VA'DA SANASI QAYTDI (mijoz, 2026-12-07): "va'da buzildi ogohlantirishi sinf
+ * rahbari va administratorda ko'rinsin, to'lov bilan ular shug'ullanadi".
+ * Ixtiyoriy, faqat bugun va undan keyin. Holat (status) hamon yo'q.
+ *
  * SERVER KONTRAKTI TEGILMAGAN: `addDebtorAction` hamon `statusId` va
  * `promisedOn` ni qabul qiladi, bu yerdan shunchaki `null` ketadi. Sabab —
  * eski yozuvlar (holati va va'dasi bor amallar) o'z ma'nosini yo'qotmasin
@@ -37,6 +41,13 @@ import { Loader } from '@/components/ui/Loader'
 import { cn, formatMoney } from '@/lib/utils'
 import { formatDateTime } from './reportLabels'
 
+/** Bugungi sana "yyyy-mm-dd" — sana tanlagichda o'tgan kunlar yopiladi (server ham rad etadi). */
+function todayIso() {
+  const t = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`
+}
+
 interface Props {
   studentId: string
   studentName: string
@@ -62,6 +73,7 @@ export function DebtorActionModal({
   const history = useAsync(() => getDebtorActions(studentId), [studentId])
 
   const [comment, setComment] = useState('')
+  const [promisedOn, setPromisedOn] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -74,11 +86,12 @@ export function DebtorActionModal({
     try {
       await addDebtorAction(studentId, {
         comment: comment.trim(),
-        // Holat va va'da ish oqimidan olib tashlandi (fayl boshidagi izoh).
+        // Holat ish oqimidan olib tashlangan (fayl boshidagi izoh); va'da sanasi 2026-12-07 da qaytdi.
         statusId: null,
-        promisedOn: null,
+        promisedOn: promisedOn || null,
       })
       setComment('')
+      setPromisedOn('')
       history.refetch()
       onSaved(studentName)
     } catch (e) {
@@ -137,6 +150,22 @@ export function DebtorActionModal({
             onChange={(e) => setComment(e.target.value)}
             placeholder="Masalan: onasiga qo'ng'iroq qilindi, oylik olgach to'lashini aytdi"
           />
+
+          <label className="block text-sm">
+            <span className="text-slate-600">Ota-ona to'lashga va'da bergan sana (ixtiyoriy)</span>
+            <input
+              type="date"
+              value={promisedOn}
+              min={todayIso()}
+              onChange={(e) => setPromisedOn(e.target.value)}
+              className="mt-1 block w-48 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-brand-400"
+            />
+            {promisedOn && (
+              <span className="mt-1 block text-xs text-slate-400">
+                Shu kungacha to'lanmasa, qarzdor «Va'da buzildi» bo'lib ko'rinadi (bu yerda va sinf rahbarida).
+              </span>
+            )}
+          </label>
 
           {error && (
             <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>

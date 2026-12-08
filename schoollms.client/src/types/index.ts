@@ -470,12 +470,19 @@ export interface AbsenceReason {
   short: string
   /** "Kech keldi" turi — yo'qlik emas (davomatga ta'sir qilmaydi), baho qo'ysa bo'ladi */
   isLate: boolean
+  /**
+   * Reytingda (2026-12-07): 0 — oddiy kelmaslik, 1 — sababli (yilda N kungacha hisobga olinmaydi),
+   * 2 — maktab nomidan (olimpiada, musobaqa — hech qachon hisobga olinmaydi).
+   */
+  excuse?: 0 | 1 | 2
 }
 
 export interface SchoolSettings {
   quarters: QuarterPeriod[]
   lessonTimes: LessonTime[]
   absenceReasons: AbsenceReason[]
+  /** Reyting: yilda shuncha kungacha sababli kelmaslik hisobga olinmaydi. */
+  leaderboardExcusedDays?: number
   /** Alohida qo'ng'iroq jadvallari: biriktirilgan sinf/guruh vaqtlari `lessonTimes` o'rniga shundan. */
   bellSchedules?: BellSchedule[]
 }

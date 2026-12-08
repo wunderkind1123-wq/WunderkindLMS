@@ -14,7 +14,7 @@ namespace SchoolLms.Server.Controllers;
 internal static class CurriculumImport
 {
     /// <param name="TeacherId">Ustozning o'z rejasi; null — umumiy reja.</param>
-    /// <param name="Strict">Har mavzuda chorak, hafta, mavzu va sana shart (ustoz yuklaganda).</param>
+    /// <param name="Strict">Har mavzuda mavzu va sana shart (ustoz yuklaganda); chorak/hafta sanadan.</param>
     public sealed record Args(
         IFormFile? File, string? SubjectId, int? Grade, Guid? GroupId, string? Title, string? TeacherId, bool Strict);
 
@@ -55,7 +55,7 @@ internal static class CurriculumImport
         var (parsed, errors) = CurriculumService.Parse(stream, file.FileName);
         var (topics, dateErrors, warnings) = await CurriculumService.ResolveDatesAsync(db, parsed, ct);
         errors.AddRange(dateErrors);
-        if (a.Strict && errors.Count == 0) errors.AddRange(CurriculumService.CompletenessErrors(parsed, topics));
+        if (a.Strict) errors.AddRange(CurriculumService.CompletenessErrors(parsed));
         var preview = topics.Select(t => new CurriculumPreviewTopicDto(
             t.Order, t.Quarter, t.Week, t.Section, t.Title, t.Hours, t.PlannedOn?.ToString("yyyy-MM-dd"))).ToList();
         if (errors.Count > 0)

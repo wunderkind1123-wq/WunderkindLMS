@@ -75,6 +75,72 @@ public class InvoiceServiceTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     /// <summary>
+    /// "Yangi oy hisobi" xabari hisoblash tugashini kutadi (2026-12-01: xabar hisoblash o'rtasida ketib,
+    /// 75 oilaga faqat o'qish to'lovi bordi — yotoqxona/avtobus hali yozilmagan edi).
+    /// </summary>
+    [Fact]
+    public async Task Hisoblash_yarim_bolsa_yozilmagan_obunalar_sanaladi_tugagach_nol()
+    {
+        await using var db = NewDb();
+        var actorId = await AddUserAsync(db);
+        var studentId = await AddStudentAsync(db);
+        await AddSubscriptionAsync(db, studentId, TuitionCategory, 1_000_000m, ThisMonth, actorId);
+        await AddSubscriptionAsync(db, studentId, BusCategory, 300_000m, ThisMonth, actorId);
+        var service = ServiceFor(db);
+
+        // Oy hali umuman hisoblanmagan.
+        Assert.Null(await service.UnbilledSinceStartAsync(ThisMonth));
+
+        // Hisoblash o'rtasi: o'qish to'lovi yozildi, avtobus hali yo'q.
+        db.Invoices.Add(new Invoice
+        {
+            StudentId = studentId, CategoryId = TuitionCategory, PeriodMonth = ThisMonth,
+            Amount = 1_000_000m, Discount = 0m, DueOn = ThisMonth.AddDays(9),
+            Status = InvoiceStatus.Open, CreatedAt = AppClock.NowInstant,
+        });
+        await db.SaveChangesAsync();
+        Assert.Equal(1, await service.UnbilledSinceStartAsync(ThisMonth));
+
+        // Hisoblash tugadi.
+        await service.AccrueMonthAsync(ThisMonth, actorId);
+        Assert.Equal(0, await service.UnbilledSinceStartAsync(ThisMonth));
+
+        // Hisoblash boshlangandan KEYIN ochilgan abonement xabarni to'xtatib qo'ymaydi
+        // (u o'z-o'zidan AccrueStudentAsync bilan yoziladi).
+        var later = await AddStudentAsync(db);
+        await AddSubscriptionAsync(db, later, TuitionCategory, 900_000m, ThisMonth, actorId);
+        Assert.Equal(0, await service.UnbilledSinceStartAsync(ThisMonth));
+    }
+
+    /// <summary>
+    /// {tarkib} (mijoz, 2026-12-02): oy hisobi abonementlar bo'yicha — o'qish birinchi, to'lanadigan summa
+    /// (chegirmadan keyin), to'liq chegirmali toifa chiqmaydi; hisob xabari matnida har biri alohida qatorda.
+    /// </summary>
+    [Fact]
+    public async Task Tarkib_har_abonementni_alohida_qatorda_beradi()
+    {
+        await using var db = NewDb();
+        var actorId = await AddUserAsync(db);
+        var studentId = await AddStudentAsync(db);
+        var empty = await AddStudentAsync(db);
+        await AddSubscriptionAsync(db, studentId, BusCategory, 300_000m, ThisMonth, actorId);
+        await AddSubscriptionAsync(db, studentId, TuitionCategory, 1_000_000m, ThisMonth, actorId);
+        await ServiceFor(db).AccrueMonthAsync(ThisMonth, actorId);
+
+        var bills = await MonthBillLines.ForManyAsync(db, [studentId, empty], ThisMonth);
+
+        Assert.Equal("• O'qish to'lovi — 1 000 000 so'm\n• Avtobus — 300 000 so'm", bills[studentId]);
+        Assert.False(bills.ContainsKey(empty));
+
+        var text = AutoMessageService.Render(AutoMessageService.DefaultText[AutoMessageKind.Invoice], new Dictionary<string, string>
+        {
+            ["{oy}"] = "Dekabr", ["{fish}"] = "Ali", ["{sinf}"] = "5-A", ["{summa}"] = "1 300 000",
+            ["{qarzdorlik}"] = "1 300 000", ["{tarkib}"] = bills[studentId],
+        });
+        Assert.Contains("Dekabr oyi to'lovi:\n• O'qish to'lovi — 1 000 000 so'm\n• Avtobus — 300 000 so'm\nJami: 1 300 000 so'm.", text);
+    }
+
+    /// <summary>
     /// P1-09 qabul mezoni: "an invoice with no matching ledger pair is impossible".
     /// Har hisob-faktura AYNAN ikki satr beradi — <c>debit receivable</c> va
     /// <c>credit revenue:&lt;toifa&gt;</c>, summasi to'lanadigan summaga teng.

@@ -230,7 +230,7 @@ public class TeacherCurriculumController(AppDbContext db, AuditService audit, IW
 
         var bytes = CurriculumService.Template();
         const string caption = "Ish reja namunasi — to'ldirib, «Ish reja» → «Ish rejamni yuklash» orqali yuklang. "
-            + "Har mavzuda Chorak, Hafta, Mavzu va Sana bo'lishi shart.";
+            + "Mavzu va Sana majburiy, chorak va hafta avtomatik aniqlanadi.";
         var delivered = false;
         foreach (var chat in chats)
             delivered |= await telegram.SendDocumentAsync(chat, bytes, "ish-reja-namuna.xlsx", caption, ct);

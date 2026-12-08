@@ -135,8 +135,8 @@ export function CurriculumUploadModal({
         )}
         {teacher && (
           <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
-            Namunadagi ustunlar bilan to'ldiring. Har bir mavzuda <b>Chorak</b>, <b>Hafta</b>, <b>Mavzu</b> va <b>Sana</b> bo'lishi
-            shart, hafta sanaga mos kelishi kerak — aks holda tizim qaysi qatorda nima yetishmasligini ko'rsatadi.
+            <b>Mavzu</b> va <b>Sana</b> majburiy, chorak va hafta avtomatik aniqlanadi. Yozilgan chorak yoki hafta sanaga mos
+            kelmasa — faqat ogohlantirish chiqadi, fayl rad etilmaydi.
           </p>
         )}
         {teacher && chosenKey?.planId && (
@@ -247,7 +247,7 @@ export function CurriculumUploadModal({
 
         {preview && preview.errors.length > 0 && (
           <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            <p className="font-medium">Faylda xatolar bor — tuzatib qayta yuklang:</p>
+            <p className="font-medium">Xatolar ({preview.errors.length}) — tuzatilmaguncha saqlab bo'lmaydi:</p>
             <ul className="mt-1 list-disc pl-5">
               {preview.errors.slice(0, 30).map((e) => (
                 <li key={e}>{e}</li>
@@ -257,7 +257,7 @@ export function CurriculumUploadModal({
         )}
         {preview && preview.warnings?.length > 0 && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-            <p className="font-medium">Diqqat — saqlashga to'sqinlik qilmaydi, lekin tekshirib ko'ring:</p>
+            <p className="font-medium">Ogohlantirishlar ({preview.warnings.length}) — saqlashga to'sqinlik qilmaydi, tekshirib ko'ring:</p>
             <ul className="mt-1 list-disc pl-5">
               {preview.warnings.slice(0, 30).map((w) => (
                 <li key={w}>{w}</li>

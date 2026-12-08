@@ -483,6 +483,77 @@ public class DailyAttendanceMarkingTests(ApiFixture fixture) : IAsyncLifetime
 
     private sealed record ExtraClass(string ClassId, string StudentId);
 
+    /// <summary>
+    /// Client, 2026-12-02: the duty officer's "maktabga kechikib keldi" penalty makes the pupil late in
+    /// the nurse's roll-call — on the FIRST lesson; an absence mark there is replaced; taking the penalty
+    /// back clears it; a reason the nurse put otherwise is left alone; "darsga kechikdi" does nothing.
+    /// </summary>
+    [Fact]
+    public async Task Maktabga_kechikish_jarimasi_birinchi_darsda_kech_qoldi_boladi()
+    {
+        await using var db = await NewDbAsync("school_late");
+        var s = await SeedAsync(db);
+        var service = new DailyAttendanceService(db);
+        var schoolLate = new DisciplineReason { Name = "Farzandingiz maktabga kechikib keldi", Points = -8 };
+        var lessonLate = new DisciplineReason { Name = "Farzandingiz darsga kechikdi", Points = -5 };
+        db.DisciplineReasons.AddRange(schoolLate, lessonLate);
+        await db.SaveChangesAsync();
+
+        DisciplinePoint Penalty(string studentId, DisciplineReason r) => new()
+        {
+            StudentId = studentId, ReasonId = r.Id, ReasonName = r.Name, Points = r.Points, Note = "",
+            CreatedAt = Monday + "T08:10:00", CreatedBy = "Ma'naviyatchi",
+        };
+        async Task<string?> FirstLessonReason(string studentId)
+        {
+            db.ChangeTracker.Clear();
+            return await db.JournalEntries.AsNoTracking()
+                .Where(e => e.StudentId == studentId && e.Date == Monday && e.Period == 1 && e.SubjectId == s.Math)
+                .Select(e => e.ReasonId).FirstOrDefaultAsync();
+        }
+
+        // A: no mark yet → late on lesson 1, nothing on lesson 2.
+        var penaltyA = Penalty(s.A, schoolLate);
+        db.DisciplinePoints.Add(penaltyA);
+        await db.SaveChangesAsync();
+        await service.SyncSchoolLateAsync(s.A, new DateOnly(2026, 1, 12));
+        Assert.Equal(s.Late, await FirstLessonReason(s.A));
+        Assert.False(await db.JournalEntries.AnyAsync(e => e.StudentId == s.A && e.Period == 2));
+
+        // B: the nurse had marked them absent → becomes late (they came); the saved lesson's counts follow.
+        // Her screen was opened before A's penalty and sends A unmarked — A stays late all the same.
+        await service.SaveAsync(new SaveDailyAttendanceRequest(s.ClassId, Monday, s.Math, 1, [new(s.B, s.Unexcused)]), s.ActorId);
+        db.DisciplinePoints.Add(Penalty(s.B, schoolLate));
+        await db.SaveChangesAsync();
+        await service.SyncSchoolLateAsync(s.B, new DateOnly(2026, 1, 12));
+        Assert.Equal(s.Late, await FirstLessonReason(s.B));
+        var mark = await db.DailyAttendanceMarks.AsNoTracking().SingleAsync(m => m.Period == 1);
+        Assert.Equal((0, 2), (mark.AbsentCount, mark.LateCount));
+
+        // The nurse's screen shows both as late.
+        var day = await service.ClassDayAsync(s.ClassId, Monday);
+        var lesson1 = day!.Lessons.Single(l => l.Period == 1);
+        Assert.Equal(s.Late, lesson1.Marks[s.A]);
+        Assert.Equal(s.Late, lesson1.Marks[s.B]);
+
+        // A's penalty taken back → the late mark goes.
+        db.DisciplinePoints.Remove(await db.DisciplinePoints.SingleAsync(p => p.Id == penaltyA.Id));
+        await db.SaveChangesAsync();
+        await service.SyncSchoolLateAsync(s.A, new DateOnly(2026, 1, 12));
+        Assert.Null(await FirstLessonReason(s.A));
+
+        // B: the nurse changed it to "Kasal" → taking the penalty back leaves her reason.
+        await service.SaveAsync(new SaveDailyAttendanceRequest(s.ClassId, Monday, s.Math, 1, [new(s.B, s.Illness)]), s.ActorId);
+        db.DisciplinePoints.RemoveRange(await db.DisciplinePoints.Where(p => p.StudentId == s.B).ToListAsync());
+        await db.SaveChangesAsync();
+        await service.SyncSchoolLateAsync(s.B, new DateOnly(2026, 1, 12));
+        Assert.Equal(s.Illness, await FirstLessonReason(s.B));
+
+        // "Darsga kechikdi" is a teacher's per-lesson penalty — not this link.
+        Assert.True(DailyAttendanceService.IsSchoolLateReason("Farzandingiz maktabga kechikib keldi"));
+        Assert.False(DailyAttendanceService.IsSchoolLateReason("Farzandingiz darsga kechikdi"));
+    }
+
     private async Task<AppDbContext> NewDbAsync(string prefix)
     {
         var database = await fixture.Postgres.CreateDatabaseAsync("daily_att_" + prefix);

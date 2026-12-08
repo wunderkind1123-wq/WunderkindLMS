@@ -49,9 +49,10 @@ public class LeaderboardController(AppDbContext db, AuditService audit) : Contro
         var ranked = LeaderboardService.Rank(rows).Select(x => new
         {
             x.Rank, x.Row.StudentId, x.Row.FullName, x.Row.ClassId, x.Row.ClassName, x.Row.TrackIds,
-            x.Row.Grades, x.Row.GradeCount, x.Row.IsTrack, x.Row.Interim, x.Row.InterimCount,
+            x.Row.Grades, x.Row.GradesScore, x.Row.GradeCount, x.Row.IsTrack, x.Row.Interim, x.Row.InterimCount,
             x.Row.Attendance, x.Row.Lessons, x.Row.Absent, x.Row.MonthlyTest, x.Row.MonthlyCount,
-            x.Row.Behaviour, x.Row.ManualPoints, x.Row.Base, x.Row.Total,
+            x.Row.Behaviour, x.Row.ManualPoints, x.Row.Base, x.Row.Total, x.Row.IsNew, x.Row.DaysIn,
+            x.Row.BehaviourFull, x.Row.ExcusedDays,
         }).ToList();
 
         return Ok(new
@@ -62,8 +63,9 @@ public class LeaderboardController(AppDbContext db, AuditService audit) : Contro
             {
                 Grades = LeaderboardService.GradesWeight, Attendance = LeaderboardService.AttendanceWeight,
                 Monthly = LeaderboardService.MonthlyWeight, Behaviour = LeaderboardService.BehaviourWeight,
-                BehaviourFull = LeaderboardService.BehaviourFull,
+                BehaviourFull = LeaderboardService.BehaviourFull, result.ExcusedDayLimit,
             },
+            Newcomer = new { LeaderboardService.MinDays, LeaderboardService.MinMarks },
             result.Classes,
             result.Tracks,
             Rows = ranked,

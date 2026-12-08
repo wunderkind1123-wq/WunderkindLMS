@@ -40,8 +40,10 @@ import { SeasonalCard } from './SeasonalScreen'
 import { BlockExamsCard } from './BlockExamsScreen'
 import { InterimTestsCard } from './InterimTestsScreen'
 import { CurriculumCard } from './CurriculumScreen'
+import { QuestionBanksCard } from './QuestionBanksScreen'
+import { HomeroomLeaderboardCard } from './HomeroomLeaderboardScreen'
 
-export function TodayTab({ profile, meta, onOpenAttendance, onOpenBoarding, onOpenSeasonal, onOpenBlockExams, onOpenInterimTests, onOpenCurriculum }) {
+export function TodayTab({ profile, meta, onOpenAttendance, onOpenBoarding, onOpenSeasonal, onOpenBlockExams, onOpenInterimTests, onOpenCurriculum, onOpenQuestionBanks, onOpenLeaderboard }) {
   const perms = profile.permissions || []
   const canSchedule = perms.includes('schedule')
   const canJournal = perms.includes('journal')
@@ -139,6 +141,8 @@ export function TodayTab({ profile, meta, onOpenAttendance, onOpenBoarding, onOp
             {/* Oraliq testlar (2026-11-10) — yo'nalishlarning haftalik testi. */}
             {onOpenInterimTests && <InterimTestsCard onOpen={onOpenInterimTests} />}
             {onOpenCurriculum && <CurriculumCard onOpen={onOpenCurriculum} />}
+            {/* Test savollarim (2026-11-26) — oylik test savollarini Word'dan yuklash. */}
+            {onOpenQuestionBanks && <QuestionBanksCard onOpen={onOpenQuestionBanks} />}
 
             {/* Qizil ro'yxat (2026-10-15): ota-ona bilan bog'lanish kerak bo'lgan o'quvchilar — faqat holat bo'lsa. */}
             {profile.homeroomClass && <RedListCard />}
@@ -148,6 +152,9 @@ export function TodayTab({ profile, meta, onOpenAttendance, onOpenBoarding, onOp
 
             {/* Sinf rahbari: o'quvchilari va qarzi (2026-10-12) — faqat rahbarlik bor o'qituvchida. */}
             {profile.homeroomClass && <HomeroomDebtsCard />}
+
+            {/* Liderbord (2026-11-27): rahbarlikdagi sinf/guruh reytingi — faqat ko'rish. */}
+            {profile.homeroomClass && onOpenLeaderboard && <HomeroomLeaderboardCard onOpen={onOpenLeaderboard} />}
 
             <StatGrid
               items={[
