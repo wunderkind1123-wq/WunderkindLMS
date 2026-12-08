@@ -31,7 +31,7 @@ function InstagramExtras({ status }: { status: AgentStatus }) {
   const connect = useMutation({
     mutationFn: settingsApi.connectUrl,
     onSuccess: ({ url }) => {
-      // Inside the LMS iframe Instagram's login refuses to be framed — leave through the top window.
+      // Inside the LMS iframe Facebook's login refuses to be framed — leave through the top window.
       ;(window.top ?? window).location.href = url
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -50,8 +50,8 @@ function InstagramExtras({ status }: { status: AgentStatus }) {
           </p>
           <p className="text-xs text-gray-500">
             {status.instagram_connected
-              ? `Token olingan: ${fmtDate(status.instagram_token_issued_at)} · 60 kunlik, avtomatik yangilanadi`
-              : "Avval App ID, App Secret va Verify token'ni saqlang, so'ng «Ulash» tugmasini bosing."}
+              ? `Ulangan sana: ${fmtDate(status.instagram_token_issued_at)} · System User tokeni, muddati tugamaydi`
+              : "Avval Meta App ID, App Secret, Config ID va Verify token'ni saqlang, so'ng «Ulash» tugmasini bosing."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -59,7 +59,7 @@ function InstagramExtras({ status }: { status: AgentStatus }) {
             icon={<Instagram className="h-4 w-4" />}
             loading={connect.isPending}
             disabled={!status.instagram_ready}
-            title={status.instagram_ready ? undefined : "Avval App ID, App Secret, Verify token'ni saqlang (PUBLIC_URL ham kerak)"}
+            title={status.instagram_ready ? undefined : "Avval Meta App ID, App Secret, Config ID, Verify token'ni saqlang (PUBLIC_URL ham kerak)"}
             onClick={() => connect.mutate()}
           >
             {status.instagram_connected ? 'Qayta ulash' : 'Ulash'}
@@ -77,8 +77,8 @@ function InstagramExtras({ status }: { status: AgentStatus }) {
           </Button>
         </div>
       </div>
-      <CopyRow label="Webhook manzili (Meta App → Instagram → Webhooks: comments, messages)" value={status.webhooks.instagram ?? ''} />
-      <CopyRow label="OAuth redirect URI (Meta App → Instagram → Business login settings)" value={status.public_url ? `${status.public_url}/connect/callback` : ''} />
+      <CopyRow label="Webhook manzili (Meta App → Webhooks → Instagram: messages, comments, messaging_postbacks)" value={status.webhooks.instagram ?? ''} />
+      <CopyRow label="Valid OAuth Redirect URI (Meta App → Facebook Login for Business → Settings)" value={status.public_url ? `${status.public_url}/connect/callback` : ''} />
       <MetaReviewUrls status={status} />
     </div>
   )
@@ -98,10 +98,10 @@ function MetaReviewUrls({ status }: { status: AgentStatus }) {
       <CopyRow label="Privacy Policy URL (Meta App → App settings → Basic)" value={urls.privacy ?? ''} />
       <CopyRow label="Terms of Service URL (Meta App → App settings → Basic)" value={urls.terms ?? ''} />
       <CopyRow
-        label="User data deletion — callback URL (App settings → Basic va Instagram → Business login settings → Data deletion request URL)"
+        label="User data deletion — callback URL (App settings → Basic → Data deletion request URL)"
         value={urls.data_deletion_callback ?? ''}
       />
-      <CopyRow label="Deauthorize callback URL (Instagram → Business login settings)" value={urls.deauthorize ?? ''} />
+      <CopyRow label="Deauthorize callback URL (Facebook Login for Business → Settings)" value={urls.deauthorize ?? ''} />
       {urls.data_deletion_page && (
         <p className="text-xs text-gray-500">
           Ochiq sahifalar:{' '}

@@ -53,18 +53,23 @@ class Settings(BaseSettings):
     KB_RULES: str = ""
     KNOWLEDGE_DIR: str = "data/knowledge"
 
-    # --- Instagram (Instagram API with Instagram Login) --------------------
+    # --- Instagram (Instagram API with Unified Login, graph.facebook.com) ---
     IG_AI_ENABLED: bool = True
-    IG_API_BASE: str = "https://graph.instagram.com"
+    IG_API_BASE: str = "https://graph.facebook.com"
     IG_VERIFY_TOKEN: str = ""
-    IG_APP_ID: str = ""
-    IG_APP_SECRET: str = ""
+    # Meta app (App settings → Basic) and the Facebook Login for Business
+    # configuration whose token type is "System user access token"
+    META_APP_ID: str = ""
+    META_APP_SECRET: str = ""
+    META_CONFIG_ID: str = ""
+    # Business Integration System User token — does not expire, no refresh
     IG_ACCESS_TOKEN: str = ""
+    # When the account was connected (shown in the panel)
     IG_TOKEN_ISSUED_AT: str = ""
     IG_USER_ID: str = ""
     IG_ACCOUNT_ID: str = ""
     IG_USERNAME: str = ""
-    GRAPH_API_VERSION: str = "v23.0"
+    GRAPH_API_VERSION: str = "v26.0"
 
     # --- Telegram sales bot (answers private chats / Business connection) --
     TG_SALES_BOT_TOKEN: str = ""

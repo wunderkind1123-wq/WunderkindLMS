@@ -3,8 +3,9 @@
   POST /connect/data-deletion — "Data deletion request URL"
   POST /connect/deauthorize   — "Deauthorize callback URL"
 
-Both are configured in the Meta App Dashboard under Instagram → API setup with
-Instagram login → Business login settings. The `signed_request` format and its
+Both are configured in the Meta App Dashboard (Facebook Login for Business →
+Settings, or App settings → Basic → Data deletion) and signed with the Meta app
+secret (META_APP_SECRET). The `signed_request` format and its
 verification are documented in `app.instagram.signed_request` (with sources).
 
 Failure handling:
@@ -51,10 +52,10 @@ async def _read_signed_request(request: Request) -> Optional[str]:
 
 async def _verified_payload(request: Request, name: str) -> dict | JSONResponse:
     try:
-        return parse_signed_request(await _read_signed_request(request), settings.IG_APP_SECRET)
+        return parse_signed_request(await _read_signed_request(request), settings.META_APP_SECRET)
     except SignedRequestError as exc:
-        if not settings.IG_APP_SECRET:
-            logger.error("Meta {} callback refused: IG_APP_SECRET is not set", name)
+        if not settings.META_APP_SECRET:
+            logger.error("Meta {} callback refused: META_APP_SECRET is not set", name)
         else:
             logger.warning("Meta {} callback refused: {}", name, exc)
         return JSONResponse({"detail": "Invalid signed_request"}, status_code=400)

@@ -31,7 +31,7 @@ export function StatusCard({ status, canEdit }: { status: AgentStatus; canEdit: 
         <Row
           ok={status.instagram_connected}
           label="Instagram"
-          detail={status.instagram_connected ? `@${status.instagram_username ?? '—'} · token: ${fmtDate(status.instagram_token_issued_at)}` : 'Akkaunt ulanmagan'}
+          detail={status.instagram_connected ? `@${status.instagram_username ?? '—'} · ulangan: ${fmtDate(status.instagram_token_issued_at)}` : 'Akkaunt ulanmagan'}
           to={to}
         />
         <Row

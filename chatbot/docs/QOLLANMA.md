@@ -41,12 +41,19 @@ qoidalari»ga qo'shimcha yozing.
    Chatbotlar → botni ulang. Shunda bot shaxsiy chatlaringizga ham siz nomingizdan javob beradi.
 
 ### 2.5. Instagram
-1. Meta ilovasida (Instagram API with Instagram Login) App ID va App Secret oling.
-2. **Sozlamalar → Instagram**: App ID, App Secret va o'zingiz o'ylab topgan
-   «Webhook verify token» ni kiriting.
-3. Meta ilovasida webhook manzilini (Sozlamalar sahifasida ko'rsatilgan) va
-   verify tokenni kiriting, `comments` va `messages` ga obuna bo'ling.
-4. **«Ulash»** tugmasini bosing va Instagram akkauntingiz bilan kiring.
+1. Meta ilovasida (Instagram API with Unified Login — «API setup with Unified login»):
+   - *App settings → Basic* dan **App ID** va **App Secret** ni oling;
+   - *Facebook Login for Business → Configurations* da token turi **System-user access
+     token** bo'lgan konfiguratsiya yarating (Instagram ruxsatlari bilan) va uning
+     **Config ID** sini oling;
+   - *Facebook Login for Business → Settings* da Valid OAuth Redirect URI sifatida
+     Sozlamalar sahifasida ko'rsatilgan `…/connect/callback` manzilini qo'shing.
+2. **Sozlamalar → Instagram**: Meta App ID, Meta App Secret, Config ID va o'zingiz
+   o'ylab topgan «Webhook verify token» ni kiriting.
+3. Meta ilovasida *Webhooks → Instagram* ga webhook manzilini (Sozlamalar sahifasida
+   ko'rsatilgan) va verify tokenni kiriting.
+4. **«Ulash»** tugmasini bosing, Facebook orqali kiring va Instagram akkauntni tanlang.
+   Tizim akkauntni o'zi `messages`, `comments`, `messaging_postbacks` ga obuna qiladi.
 5. Istasangiz «Eski suhbatlarni import qilish» — oxirgi 30 kundagi yozishmalar
    Suhbatlar bo'limiga tushadi (ularga AI javob yozmaydi).
 
@@ -91,8 +98,8 @@ Telefon qoldirganlarga qo'ng'iroq qiling va holatni yangilang. CSV eksport bor.
 - Mijoz javob bermay qolsa, agent 3 soatdan keyin bir marta muloyim eslatma yozadi
   (Sozlamalar → Sotuv sozlamalari).
 - Suhbatning birinchi xabarida agent AI yordamchi ekanini aytadi (Meta talabi).
-- Instagram tokeni 60 kunlik, avtomatik yangilanadi. Muammo bo'lsa Telegramga xabar
-  keladi — «Qayta ulash» tugmasini bosing.
+- Instagram tokeni (Business Integration System User) muddatsiz — yangilash kerak emas.
+  Ulanish uzilsa, «Qayta ulash» tugmasini bosing.
 
 ## 5. Lead-magnet voronkasi («Voronka» bo'limi)
 
@@ -265,8 +272,8 @@ Meta ochiq sahifalarni talab qiladi. Ular tizimda tayyor, o'zbek va ingliz tilid
 2. Uchala sahifani ochib, ma'lumotlar to'g'riligini tekshiring.
 3. **Sozlamalar → Instagram → «Meta App Review uchun manzillar»** dagi manzillarni
    nusxalab, Meta ilovasiga qo'ying: Privacy Policy va Terms of Service — *App settings
-   → Basic*; Data deletion callback — *App settings → Basic* va *Instagram → Business
-   login settings*; Deauthorize callback — *Instagram → Business login settings*.
+   → Basic*; Data deletion callback — *App settings → Basic*; Deauthorize callback —
+   *Facebook Login for Business → Settings*.
 4. To'liq ro'yxat, ruxsatlar uchun inglizcha matnlar, video ssenariylari va
    tekshiruvchi uchun ko'rsatma — `docs/META_APP_REVIEW.md` (dasturchidan so'rang).
    Tekshiruvchi uchun **Foydalanuvchilar** bo'limida alohida «operator» akkaunt

@@ -8,12 +8,10 @@ Format (verified 2026-09-26 against Meta's docs):
   HMAC-SHA256 over the still-encoded payload segment with the app secret; the
   payload is `{"algorithm": "HMAC-SHA256", "expires": ..., "issued_at": ...,
   "user_id": "<app-scoped id>"}`.
-  https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/create-a-meta-app-with-instagram
-  — for Instagram API with Instagram Login both the "Deauthorize callback URL"
-  and the "Data deletion request URL" are set under Instagram → API setup with
-  Instagram login → Set up Instagram business login → Business login settings,
-  so they are signed with the Instagram app secret (IG_APP_SECRET), the same
-  secret that signs our Instagram webhooks.
+  Since the move to Instagram API with Unified Login (Facebook Login for
+  Business) the callbacks belong to the Meta app itself, so they are signed with
+  the Meta app secret (META_APP_SECRET), the same secret that signs our
+  Instagram webhooks.
 """
 from __future__ import annotations
 

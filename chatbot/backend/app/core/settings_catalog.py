@@ -121,11 +121,16 @@ CATALOG: tuple[SettingItem, ...] = (
     SettingItem("IG_AI_ENABLED", "Instagramda AI javob", "instagram", type="select",
                 options=YES_NO,
                 help="«yo'q» — xabarlar faqat Suhbatlar bo'limiga tushadi, AI javob bermaydi."),
-    SettingItem("IG_APP_ID", "Instagram App ID", "instagram",
-                help="Meta App → Instagram → API setup with Instagram login. Meta'da "
-                     "OAuth redirect URI sifatida {PUBLIC_URL}/connect/callback ni qo'shing."),
-    SettingItem("IG_APP_SECRET", "Instagram App Secret", "instagram", secret=True,
-                help="Webhook imzosini tekshirishda ham ishlatiladi."),
+    SettingItem("META_APP_ID", "Meta App ID", "instagram",
+                help="Meta App → App settings → Basic → App ID. Facebook Login for Business → "
+                     "Settings'da Valid OAuth Redirect URI sifatida "
+                     "{PUBLIC_URL}/connect/callback ni qo'shing."),
+    SettingItem("META_APP_SECRET", "Meta App Secret", "instagram", secret=True,
+                help="App settings → Basic → App Secret. Webhook imzosini tekshirishda ham "
+                     "ishlatiladi."),
+    SettingItem("META_CONFIG_ID", "Config ID", "instagram",
+                help="Facebook Login for Business → Configurations: token turi «System-user "
+                     "access token» bo'lgan konfiguratsiya ID'si."),
     SettingItem("IG_VERIFY_TOKEN", "Webhook verify token", "instagram", secret=True,
                 help="O'zingiz o'ylab topasiz va Meta webhook sozlamasiga aynan shuni kiritasiz."),
     SettingItem("IG_ACCESS_TOKEN", "Access token", "instagram", secret=True, hidden=True),

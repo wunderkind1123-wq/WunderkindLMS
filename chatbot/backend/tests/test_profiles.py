@@ -308,7 +308,7 @@ def test_instagram_webhook_reads_profiles_after_every_reply_of_the_batch(
 
     from app.instagram import webhook
 
-    monkeypatch.setattr(settings, "IG_APP_SECRET", "s3cret")
+    monkeypatch.setattr(settings, "META_APP_SECRET", "s3cret")
     order = []
 
     async def route(event):
