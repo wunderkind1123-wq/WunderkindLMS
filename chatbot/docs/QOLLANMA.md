@@ -26,6 +26,19 @@ Admin panel manzilini oching, login va parolni kiriting.
 Agent **faqat shu yerdagi** narx va ma'lumotlarni aytadi. Yo'q narsa so'ralsa,
 administratorga o'tkazadi. Qancha to'liq yozsangiz, shuncha kam savol sizga tushadi.
 
+**Instagram izohlariga javob.** Agent har izohni 5 turdan biriga ajratadi:
+1. Maqtov yoki faqat emoji: qisqa emoji yoki «Rahmat! ❤️». Direktga yozmaydi.
+2. Natija bilan tabrik: «Tabrigingiz uchun rahmat! 🎉». Direktga yozmaydi.
+3. Maktab haqida savol («narxi?», «+», «info»): izohga «Direktga yubordik 📩»
+   deb yozadi, Direktga esa savolga aniq javob yuboradi.
+4. Shikoyat: muloyim javob va telefon raqami, izoh operatorga o'tadi. So'kinish
+   bo'lsa javob yozmaydi, faqat operatorga xabar beradi.
+5. Spam, reklama, siyosat, din: javob yozmaydi. Spam operatorga belgilanadi.
+
+Turini aniqlay olmasa, javob yozmaydi va operatorga xabar beradi. Qo'shimcha
+qoidalarni **«Izohlarga javob qoidalari»** maydoniga yozing. Ular faqat izohlarda
+ishlaydi va asosiy qoidalardan ustun turadi.
+
 ### 2.3. Sinab ko'rish
 **Sinov** bo'limida mijoz o'rnida yozib ko'ring. Hech kimga hech narsa
 yuborilmaydi. Javob yoqmasa — bilim bazasini to'ldiring yoki «Muloqot

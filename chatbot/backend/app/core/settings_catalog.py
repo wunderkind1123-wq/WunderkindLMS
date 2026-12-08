@@ -116,6 +116,20 @@ CATALOG: tuple[SettingItem, ...] = (
         placeholder="- Ota-onaga «Siz» deb murojaat qil.\n- Chegirma haqida o'zingdan va'da berma.",
         help="Agent uslubi va nima deyish MUMKIN EMASligi.",
     ),
+    SettingItem(
+        "KB_COMMENT_RULES", "Izohlarga javob qoidalari (ixtiyoriy)", "knowledge",
+        type="textarea",
+        placeholder=(
+            "- Izohda narx so'ralsa: «Narxlar sinfga qarab, Directga yozdik» deb javob ber.\n"
+            "- Bitiruv va tadbir postlaridagi izohlarga faqat tabrik/minnatdorchilik yoz.\n"
+            "- O'qituvchilar haqidagi izohlarga ularning nomidan javob berma.\n"
+            "- Ruscha izohga ruscha javob ber."
+        ),
+        help="Faqat Instagram'dagi OCHIQ izohlarga javob yozilganda ishlaydi (Direct'ga emas). "
+             "Asosiy qoidalar tizimda bor: spam va reklamaga javob yozilmaydi, narx va shaxsiy "
+             "ma'lumot ochiq yozilmaydi, shikoyat operatorga o'tadi. Bu yerdagi qoidalar "
+             "ulardan ustun turadi.",
+    ),
 
     # --- Instagram ------------------------------------------------------------
     SettingItem("IG_AI_ENABLED", "Instagramda AI javob", "instagram", type="select",

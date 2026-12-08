@@ -34,7 +34,12 @@ class LeadInfo(BaseModel):
 
 
 class AgentOutput(BaseModel):
-    reply: str = Field(description="Mijozga yuboriladigan javob matni")
+    reply: str = Field(
+        description=(
+            "Mijozga yuboriladigan javob matni. Ochiq izohda javob bermaslik kerak "
+            "bo'lsa (spam, reklama, provokatsiya) — bo'sh satr"
+        )
+    )
     language: str = Field(description="Mijoz tili/yozuvi: uz-Cyrl | uz-Latn | ru | en")
     intent: str = Field(
         description=(
@@ -54,6 +59,13 @@ class AgentOutput(BaseModel):
     )
     move_to_dm: bool = Field(
         description="Ochiq izohdan shaxsiy xabarga o'tkazish kerakmi"
+    )
+    dm_message: Optional[str] = Field(
+        default=None,
+        description=(
+            "Ochiq izohdan keyin Direktga alohida yuboriladigan matn (move_to_dm=true "
+            "bo'lganda). Boshqa hollarda bo'sh"
+        ),
     )
     escalate_to_human: bool = Field(
         description="Operatorga o'tkazish kerakmi (javobni bilmasa, shikoyat, operator so'radi)"

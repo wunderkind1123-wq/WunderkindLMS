@@ -48,6 +48,10 @@ class SalesAgent:
             ctx_lines.append(f"Mijoz username: @{username}")
         if media_caption:
             ctx_lines.append(f"Post matni: {media_caption[:300]}")
+        comment_rules = (settings.KB_COMMENT_RULES or "").strip() if is_comment else ""
+        if comment_rules:
+            ctx_lines.append("Maktab belgilagan izoh qoidalari (ustun turadi):")
+            ctx_lines.append(comment_rules)
 
         # Biz allaqachon bilgan ma'lumot — AI ularni QAYTA so'ramasligi uchun
         facts = _known_lines(known)

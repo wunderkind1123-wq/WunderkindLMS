@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     KB_PROMO: str = ""
     KB_FAQ: str = ""
     KB_RULES: str = ""
+    # Extra rules for PUBLIC comment replies only (sent per turn, not in KB)
+    KB_COMMENT_RULES: str = ""
     KNOWLEDGE_DIR: str = "data/knowledge"
 
     # --- Instagram (Instagram API with Unified Login, graph.facebook.com) ---
