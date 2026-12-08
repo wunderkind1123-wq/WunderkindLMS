@@ -112,14 +112,6 @@ async def notify_comments_throttled(media: str, count: int, minutes: int) -> Non
     )
 
 
-async def notify_token_problem(detail: str) -> None:
-    await send_text(
-        "⚠️ <b>Instagram tokenini yangilab bo'lmadi</b>\n"
-        "Akkauntni qayta ulang: Admin panel → Sozlamalar → Instagram → «Qayta ulash».\n"
-        f"Tafsilot: <code>{_esc(detail)}</code>"
-    )
-
-
 async def daily_stats(since: datetime) -> dict[str, int]:
     from app.db import session as db_session
     from app.models.lead import Lead, LeadMessage

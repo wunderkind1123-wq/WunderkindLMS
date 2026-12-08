@@ -1,12 +1,13 @@
 """Instagram Graph API klienti — kommentga javob, private reply, DM.
 
-**"Instagram API with Instagram Login"** ishlatiladi (graph.instagram.com), ya'ni
-Facebook Page ulash SHART EMAS va o'z akkauntimiz uchun App Review kerak emas.
+**"Instagram API with Unified Login"** ishlatiladi (graph.facebook.com/v26.0).
+Token — Business Integration System User tokeni (Facebook Login for Business,
+config_id orqali olinadi), muddati tugamaydi, yangilash kerak emas.
 
-Endpointlar:
+Endpointlar ({ig-id} = settings.IG_USER_ID, ulashda saqlanadi):
   • ochiq javob      -> POST /{comment-id}/replies
-  • private reply/DM -> POST /me/messages
-Ruxsatlar: instagram_business_basic, ..._manage_messages, ..._manage_comments.
+  • private reply/DM -> POST /{ig-id}/messages
+  • suhbatlar        -> GET  /{ig-id}/conversations?platform=instagram
 
 Yuborishlar global throttle bilan cheklanadi (soniyasiga ~1 ta) — Instagram
 rate limitiga urilmaslik va "spam" belgisidan qochish uchun.
@@ -76,6 +77,11 @@ class InstagramClient:
     @property
     def _base(self) -> str:
         return f"{settings.IG_API_BASE.rstrip('/')}/{settings.GRAPH_API_VERSION}"
+
+    @property
+    def _ig(self) -> str:
+        """Our Instagram account ID — the node every send/read goes through."""
+        return settings.IG_USER_ID or "me"
 
     async def _post(self, path: str, *, params=None, json=None) -> dict:
         params = {**(params or {}), "access_token": settings.IG_ACCESS_TOKEN}
@@ -161,7 +167,7 @@ class InstagramClient:
         }
         if after:
             params["after"] = after
-        return await self._get("me/conversations", params=params)
+        return await self._get(f"{self._ig}/conversations", params=params)
 
     async def get_message(self, message_id: str) -> dict:
         """Bitta xabar tafsiloti (nested so'rov ishlamasa zaxira yo'l)."""
@@ -176,14 +182,14 @@ class InstagramClient:
     async def send_private_reply(self, comment_id: str, message: str) -> dict:
         """Kommentga shaxsiy (DM) javob — har komment uchun faqat BIR marta."""
         return await self._post(
-            "me/messages",
+            f"{self._ig}/messages",
             json={"recipient": {"comment_id": comment_id}, "message": {"text": message}},
         )
 
     async def send_dm(self, recipient_id: str, message: str) -> dict:
         """Foydalanuvchiga DM yuboradi (24 soatlik oyna qoidasi)."""
         return await self._post(
-            "me/messages",
+            f"{self._ig}/messages",
             json={"recipient": {"id": recipient_id}, "message": {"text": message}},
         )
 
@@ -209,7 +215,7 @@ class InstagramClient:
             payload["messaging_type"] = "MESSAGE_TAG"
             payload["tag"] = "HUMAN_AGENT"
 
-        status, data = await self._post_once("me/messages", payload)
+        status, data = await self._post_once(f"{self._ig}/messages", payload)
         if status == 200:
             return {"sent": True, "tag": "HUMAN_AGENT" if human_agent else None}
 
@@ -219,7 +225,7 @@ class InstagramClient:
         if not human_agent and allow_tag_fallback and _is_window_error(data):
             payload["messaging_type"] = "MESSAGE_TAG"
             payload["tag"] = "HUMAN_AGENT"
-            status2, data2 = await self._post_once("me/messages", payload)
+            status2, data2 = await self._post_once(f"{self._ig}/messages", payload)
             if status2 == 200:
                 return {"sent": True, "tag": "HUMAN_AGENT"}
             error = _error_text(data2)
@@ -249,7 +255,7 @@ class InstagramClient:
         """One Send API call, no retries. `recipient` = {"id": igsid} or
         {"comment_id": ...} (private reply). Result: {"sent": bool, "error"?}."""
         status, data = await self._post_once(
-            "me/messages", {"recipient": recipient, "message": message})
+            f"{self._ig}/messages", {"recipient": recipient, "message": message})
         if status == 200:
             return {"sent": True, "message_id": str(data.get("message_id") or "")}
         error = _error_text(data)
@@ -293,21 +299,6 @@ class InstagramClient:
         """{shortcode, permalink} of a post — funnels may filter posts by link."""
         data = await self._get(media_id, params={"fields": "shortcode,permalink"})
         return data or None
-
-    async def subscribe_webhooks(self) -> dict:
-        """Akkauntni webhook maydonlariga obuna qiladi (/connect oqimida chaqiriladi).
-
-        FAQAT `comments` va `messages`. Ilgari uchinchi bo'lib `message_echoes`
-        ham yuborilardi — Instagram API'da bunday maydon YO'Q va u butun so'rovni
-        rad etardi (400: "Param subscribed_fields[2] must be one of ..."), ya'ni
-        akkaunt hech qaysi maydonga obuna bo'lmay qolardi va webhook umuman
-        kelmasdi. Akkauntdan chiqqan xabarlar (echo) baribir `messages` orqali
-        `is_echo` bayrog'i bilan keladi — alohida maydon shart emas.
-        """
-        return await self._post(
-            "me/subscribed_apps",
-            params={"subscribed_fields": "comments,messages"},
-        )
 
 
 instagram = InstagramClient()

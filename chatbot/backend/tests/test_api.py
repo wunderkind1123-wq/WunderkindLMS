@@ -150,15 +150,28 @@ def test_instagram_connect_url_needs_config_then_has_state(client, admin):
 
     assert client.post("/api/settings/instagram/connect-url", headers=admin).status_code == 400
     client.put("/api/settings", headers=admin,
-               json={"values": {"IG_APP_ID": "1234567", "IG_APP_SECRET": "a1b2c3d4e5f6a7b8c9d0"}})
+               json={"values": {"META_APP_ID": "1234567", "META_APP_SECRET": "a1b2c3d4e5f6a7b8c9d0"}})
     from app.config import settings
     settings.PUBLIC_URL = "https://agent.example.uz"
     try:
+        # Config ID is required too (Facebook Login for Business)
+        r = client.post("/api/settings/instagram/connect-url", headers=admin)
+        assert r.status_code == 400 and "Config ID" in r.json()["detail"]
+        client.put("/api/settings", headers=admin, json={"values": {"META_CONFIG_ID": "7654321"}})
         url = client.post("/api/settings/instagram/connect-url", headers=admin).json()["url"]
     finally:
         settings.PUBLIC_URL = ""
-    state = url.split("state=")[1].split("&")[0]
-    assert decode_token(state, purpose="ig_connect")
+    from urllib.parse import parse_qs, urlsplit
+
+    parts = urlsplit(url)
+    assert (parts.netloc, parts.path) == ("www.facebook.com", "/v26.0/dialog/oauth")
+    query = {k: v[0] for k, v in parse_qs(parts.query).items()}
+    assert query["client_id"] == "1234567" and query["config_id"] == "7654321"
+    assert query["redirect_uri"] == "https://agent.example.uz/connect/callback"
+    assert query["response_type"] == "code"
+    assert query["override_default_response_type"] == "true"
+    assert "scope" not in query
+    assert decode_token(query["state"], purpose="ig_connect")
 
 
 def test_oauth_callback_rejects_missing_state(client):

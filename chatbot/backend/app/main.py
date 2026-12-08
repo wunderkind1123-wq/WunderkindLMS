@@ -35,7 +35,7 @@ from app.legal.pages import router as legal_pages_router
 from app.forms.public import router as forms_public_router
 from app.funnel.buttons import router as funnel_buttons_router
 from app.funnel.landing import router as funnel_landing_router
-from app.instagram.oauth import ensure_identity, refresh_token_if_due
+from app.instagram.oauth import ensure_identity
 from app.instagram.meta_callbacks import router as meta_callbacks_router
 from app.instagram.oauth import router as oauth_router
 from app.instagram.webhook import router as ig_webhook_router
@@ -168,7 +168,6 @@ async def lifespan(app: FastAPI):
 
     _scheduler = AsyncIOScheduler(timezone=_timezone())
     _schedule_daily_report()
-    _scheduler.add_job(refresh_token_if_due, IntervalTrigger(hours=24), id="ig_token_refresh")
     _scheduler.add_job(run_followups, IntervalTrigger(minutes=15), id="followups")
     # Lead-magnet funnel: pending PDFs + sales sequence, Sheets outbox, reminders
     _scheduler.add_job(funnel_sales.run_minutely, IntervalTrigger(minutes=1), id="funnel_sales")

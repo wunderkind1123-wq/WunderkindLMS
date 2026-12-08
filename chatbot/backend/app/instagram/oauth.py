@@ -1,24 +1,26 @@
-"""Instagram akkauntni ULASH (Business Login) — "bir marta bosib" ulanadi.
+"""Instagram akkauntni ULASH — Instagram API with Unified Login.
 
-Nima uchun kerak: token'ni qo'lda Graph API Explorer'dan olish uzoq va xatoga
-moyil. Bu modul rasmiy OAuth oqimini o'zi bajaradi:
+Meta yangi ilovalarda "Instagram API with Instagram Login"ni o'chirdi; endi
+ulash Facebook Login for Business (config_id) orqali bo'ladi:
 
-  1. POST /api/settings/instagram/connect-url -> imzolangan state bilan login URL
-  2. GET  /connect/callback  -> code ni tokenga almashtiradi (qisqa muddatli)
-                                -> uzoq muddatli tokenga (60 kun) almashtiradi
-                                -> IG_USER_ID ni oladi
-                                -> webhook'larga obuna qiladi
-                                -> hammasini sozlamalar jadvaliga yozadi
+  1. POST /api/settings/instagram/connect-url
+       -> https://www.facebook.com/{ver}/dialog/oauth?...&config_id=...&state=...
+  2. GET  /connect/callback
+       -> state (CSRF) tekshiriladi
+       -> code -> token: GET graph.facebook.com/{ver}/oauth/access_token
+       -> Instagram akkaunt: GET /me/assigned_instagram_accounts
+       -> webhook obunasi: POST /{ig-id}/subscribed_apps
+       -> ig-id, username va token sozlamalar jadvaliga yoziladi
 
-Shundan keyin token 60 kunlik bo'ladi va `refresh_token_if_due()` uni har kuni
-tekshirib, muddati yaqinlashsa avtomatik yangilaydi (restart shart emas).
-
-Hujjat: Instagram API with Instagram Login > Business Login.
+Token — Business Integration System User tokeni: muddati tugamaydi, shuning
+uchun eski ig_refresh_token / refresh_access_token yangilash oqimi YO'Q.
+Har bir Graph javobi log'ga yoziladi (token va secret'lar yashiriladi).
 """
 from __future__ import annotations
 
 import html
-from datetime import datetime, timedelta, timezone
+import json
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import httpx
@@ -27,23 +29,74 @@ from fastapi.responses import HTMLResponse
 from loguru import logger
 
 from app.config import settings
-from app.instagram.client import instagram
 
 router = APIRouter(tags=["Instagram ulash"])
 
-AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize"
-TOKEN_URL = "https://api.instagram.com/oauth/access_token"
-SCOPES = (
-    "instagram_business_basic,"
-    "instagram_business_manage_messages,"
-    "instagram_business_manage_comments"
-)
-# 60 kunlik tokenni shuncha kundan keyin yangilaymiz (zaxira bilan)
-_REFRESH_AFTER_DAYS = 45
+GRAPH_BASE = "https://graph.facebook.com"
+DIALOG_BASE = "https://www.facebook.com"
+# Webhook fields the account is subscribed to on connect
+SUBSCRIBED_FIELDS = "messages,comments,messaging_postbacks"
+# Response keys whose values are masked in logs
+_MASK_KEYS = {"access_token", "client_secret", "refresh_token"}
+# Request params whose values are scrubbed from logged response text
+_SECRET_PARAMS = ("access_token", "client_secret", "code")
+
+
+def _version() -> str:
+    return settings.GRAPH_API_VERSION.strip("/") or "v26.0"
+
+
+def _graph_url(path: str) -> str:
+    return f"{GRAPH_BASE}/{_version()}/{path.lstrip('/')}"
 
 
 def _redirect_uri() -> str:
     return f"{settings.PUBLIC_URL.rstrip('/')}/connect/callback"
+
+
+def _mask(value: str) -> str:
+    return f"{value[:6]}…(len={len(value)})" if value else ""
+
+
+def _scrub(data, secrets: tuple[str, ...]):
+    """A copy of a Graph response safe for logs: token-like keys masked and any
+    known secret string removed wherever it appears."""
+    if isinstance(data, dict):
+        return {k: (_mask(str(v)) if k in _MASK_KEYS and v else _scrub(v, secrets))
+                for k, v in data.items()}
+    if isinstance(data, list):
+        return [_scrub(v, secrets) for v in data]
+    if isinstance(data, str):
+        for s in secrets:
+            if s:
+                data = data.replace(s, "***")
+    return data
+
+
+async def _graph(method: str, path: str, *, params: dict, step: str) -> tuple[int, dict]:
+    """One Graph API call; logs the status and the (scrubbed) body."""
+    secrets = tuple(str(params.get(k) or "") for k in _SECRET_PARAMS)
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.request(method, _graph_url(path), params=params)
+    except httpx.HTTPError as exc:
+        logger.error("IG connect [{}] {} {}: ulanish xatosi {}", step, method, path, exc)
+        return 0, {"error": {"message": f"Ulanish xatosi: {exc}"}}
+    try:
+        body = resp.json()
+    except ValueError:
+        body = {"raw": resp.text[:500]}
+    logger.info(
+        "IG connect [{}] {} {} -> {}: {}",
+        step, method, path, resp.status_code,
+        json.dumps(_scrub(body, secrets), ensure_ascii=False)[:2000],
+    )
+    return resp.status_code, body
+
+
+def _err(body: dict) -> str:
+    err = (body or {}).get("error") or {}
+    return str(err.get("error_user_msg") or err.get("message") or body)[:300]
 
 
 def _page(title: str, body: str, ok: bool = True) -> HTMLResponse:
@@ -59,14 +112,15 @@ def _page(title: str, body: str, ok: bool = True) -> HTMLResponse:
 
 
 # ===========================================================================
-# 1-qadam — Instagram login oynasi manzili (admin panel so'raydi)
+# 1-qadam — Facebook Login for Business oynasi manzili (admin panel so'raydi)
 # ===========================================================================
 def missing_config() -> list[str]:
     return [
         name
         for name, val in (
-            ("IG_APP_ID", settings.IG_APP_ID),
-            ("IG_APP_SECRET", settings.IG_APP_SECRET),
+            ("Meta App ID", settings.META_APP_ID),
+            ("Meta App Secret", settings.META_APP_SECRET),
+            ("Config ID", settings.META_CONFIG_ID),
             ("PUBLIC_URL", settings.PUBLIC_URL),
         )
         if not val
@@ -74,36 +128,44 @@ def missing_config() -> list[str]:
 
 
 def build_authorize_url(state: str) -> str:
-    """Instagram OAuth URL. `state` is a short-lived signed token from the panel:
+    """Login URL. `state` is a short-lived signed token from the panel:
     without it anyone could open /connect and attach THEIR account to our agent."""
     query = urlencode(
         {
-            "client_id": settings.IG_APP_ID,
+            "client_id": settings.META_APP_ID,
             "redirect_uri": _redirect_uri(),
+            "config_id": settings.META_CONFIG_ID,
             "response_type": "code",
-            "scope": SCOPES,
+            "override_default_response_type": "true",
             "state": state,
         }
     )
-    return f"{AUTHORIZE_URL}?{query}"
+    return f"{DIALOG_BASE}/{_version()}/dialog/oauth?{query}"
 
 
 # ===========================================================================
-# 2-qadam — Instagram qaytargan `code` ni tokenga almashtirish
+# 2-qadam — Meta qaytargan `code` ni tokenga almashtirish
 # ===========================================================================
+class ConnectError(RuntimeError):
+    """A failed connect step; the message is shown on the result page."""
+
+
 @router.get("/connect/callback")
 async def connect_callback(request: Request):
     params = request.query_params
     if params.get("error"):
+        logger.warning("IG connect: Meta returned error={} reason={}",
+                       params.get("error"), params.get("error_reason"))
         return _page(
             "Ruxsat berilmadi",
-            f"<p>Instagram javobi: <code>{html.escape(params.get('error_description') or params['error'])}</code></p>"
+            f"<p>Meta javobi: <code>{html.escape(params.get('error_description') or params['error'])}</code></p>"
             "<p>Admin paneldan «Ulash» tugmasini qaytadan bosing.</p>",
             ok=False,
         )
     from app.core.security import decode_token
 
     if not decode_token(params.get("state") or "", purpose="ig_connect"):
+        logger.warning("IG connect: state is missing or invalid")
         return _page(
             "Havola eskirgan",
             "<p>Ulash havolasi noto'g'ri yoki muddati o'tgan. Admin paneldan "
@@ -115,94 +177,112 @@ async def connect_callback(request: Request):
         return _page("Xato", "<p><code>code</code> kelmadi.</p>", ok=False)
 
     try:
-        token, user_id = await _exchange_code(code)
-        long_token = await _to_long_lived(token)
-        # Akkauntning BARCHA identifikatorlarini olamiz — webhook'da o'z
-        # izohimizni tanish uchun ularning hammasi kerak
-        me = await _fetch_me(long_token)
-        user_id = user_id or me.get("user_id") or me.get("id")
+        token = await _exchange_code(code)
+        account = await _assigned_account(token)
+        ig_id = str(account["id"])
+        username = str(account.get("username") or "")
+        if not username:
+            username = str((await _fetch_account(token, ig_id)).get("username") or "")
+        subscribed = await _subscribe(token, ig_id)
+    except ConnectError as exc:
+        return _page("Ulashda xato", f"<p><code>{html.escape(str(exc))}</code></p>", ok=False)
     except Exception as exc:  # noqa: BLE001
-        logger.exception("Instagram ulashda xato: {}", exc)
+        logger.exception("Instagram ulashda kutilmagan xato: {}", exc)
         return _page("Ulashda xato", f"<p><code>{html.escape(str(exc))}</code></p>", ok=False)
 
-    # Ishlab turgan holatda qo'llaymiz (restartsiz)
-    settings.IG_ACCESS_TOKEN = long_token
-    settings.IG_USER_ID = str(user_id or "")
-    settings.IG_ACCOUNT_ID = str(me.get("id") or "")
-    settings.IG_USERNAME = str(me.get("username") or "")
+    # Ishlab turgan holatda qo'llaymiz (restartsiz). Graph API'da akkauntning
+    # bitta ID'si bor — webhook'dagi entry.id va recipient.id ham shu.
+    settings.IG_ACCESS_TOKEN = token
+    settings.IG_USER_ID = ig_id
+    settings.IG_ACCOUNT_ID = ig_id
+    settings.IG_USERNAME = username
     settings.IG_TOKEN_ISSUED_AT = datetime.now(timezone.utc).isoformat()
-
-    # Webhook maydonlariga obuna (comments + messages)
-    sub = await instagram.subscribe_webhooks()
-    subscribed = bool(sub.get("success", True)) and sub != {}
 
     # Persist — survives container restarts
     from app.runtime_config import push_config
 
     saved = await push_config(
         {
-            "IG_ACCESS_TOKEN": long_token,
-            "IG_USER_ID": settings.IG_USER_ID,
-            "IG_ACCOUNT_ID": settings.IG_ACCOUNT_ID,
-            "IG_USERNAME": settings.IG_USERNAME,
+            "IG_ACCESS_TOKEN": token,
+            "IG_USER_ID": ig_id,
+            "IG_ACCOUNT_ID": ig_id,
+            "IG_USERNAME": username,
             "IG_TOKEN_ISSUED_AT": settings.IG_TOKEN_ISSUED_AT,
         }
     )
 
     logger.info(
-        "Instagram connected: user_id={} account_id={} username={} subscribed={} saved={}",
-        settings.IG_USER_ID, settings.IG_ACCOUNT_ID, settings.IG_USERNAME,
-        subscribed, saved,
+        "Instagram connected: ig_id={} username={} token={} subscribed={} saved={}",
+        ig_id, username, _mask(token), subscribed, saved,
     )
-    sub_txt = "ha" if subscribed else "tekshiring"
+    sub_txt = "ha" if subscribed else "YO'Q — log'ni tekshiring"
     saved_txt = "ha" if saved else "YO'Q — qaytadan ulang"
     return _page(
         "Instagram ulandi ✅",
-        f"<p>Akkaunt ID: <code>{user_id}</code></p>"
+        f"<p>Akkaunt: <b>@{html.escape(username or '—')}</b> (ID <code>{html.escape(ig_id)}</code>)</p>"
         f"<p>Webhook obunasi: <b>{sub_txt}</b></p>"
         f"<p>Sozlamalarga saqlandi: <b>{saved_txt}</b></p>"
         "<p>Endi postingizga izoh yozib yoki DM yuborib sinab ko'ring. "
         "Bu oynani yopib, admin panelga qaytishingiz mumkin.</p>",
-        ok=True,
+        ok=subscribed and saved,
     )
 
 
 # ===========================================================================
-# Token almashish yordamchilari
+# Graph yordamchilari
 # ===========================================================================
-async def _exchange_code(code: str) -> tuple[str, str | None]:
-    """`code` -> qisqa muddatli (1 soat) token."""
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.post(
-            TOKEN_URL,
-            data={
-                "client_id": settings.IG_APP_ID,
-                "client_secret": settings.IG_APP_SECRET,
-                "grant_type": "authorization_code",
-                "redirect_uri": _redirect_uri(),
-                "code": code,
-            },
-        )
-    if resp.status_code != 200:
-        raise RuntimeError(f"token almashtirish {resp.status_code}: {resp.text[:200]}")
-    data = resp.json()
-    return data["access_token"], (str(data["user_id"]) if data.get("user_id") else None)
+async def _exchange_code(code: str) -> str:
+    """`code` -> Business Integration System User token."""
+    status, body = await _graph(
+        "GET", "oauth/access_token", step="token",
+        params={
+            "client_id": settings.META_APP_ID,
+            "client_secret": settings.META_APP_SECRET,
+            "redirect_uri": _redirect_uri(),
+            "code": code,
+        },
+    )
+    token = (body or {}).get("access_token")
+    if status != 200 or not token:
+        raise ConnectError(f"Token almashtirish ({status}): {_err(body)}")
+    return str(token)
 
 
-async def _to_long_lived(short_token: str) -> str:
-    """Qisqa muddatli -> uzoq muddatli (60 kun) token."""
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.get(
-            f"{settings.IG_API_BASE.rstrip('/')}/access_token",
-            params={
-                "grant_type": "ig_exchange_token",
-                "client_secret": settings.IG_APP_SECRET,
-                "access_token": short_token,
-            },
+async def _assigned_account(token: str) -> dict:
+    """The Instagram account the user assigned in the login dialog: {id, username}."""
+    status, body = await _graph(
+        "GET", "me/assigned_instagram_accounts", step="ig-account",
+        params={"fields": "id,username", "access_token": token},
+    )
+    if status != 200:
+        raise ConnectError(f"Instagram akkauntni olish ({status}): {_err(body)}")
+    accounts = [a for a in (body or {}).get("data") or [] if a.get("id")]
+    if not accounts:
+        raise ConnectError(
+            "Login oynasida birorta Instagram akkaunt tanlanmagan. «Ulash»ni qayta "
+            "bosing va Instagram akkauntni belgilang."
         )
-    if resp.status_code != 200:
-        raise RuntimeError(f"uzoq token {resp.status_code}: {resp.text[:200]}")
-    return resp.json()["access_token"]
+    if len(accounts) > 1:
+        logger.warning("IG connect: {} accounts assigned, using the first: {}",
+                       len(accounts), [a.get("username") or a["id"] for a in accounts])
+    return accounts[0]
+
+
+async def _fetch_account(token: str, ig_id: str) -> dict:
+    """{id, username} of our Instagram account (empty dict on failure)."""
+    status, body = await _graph(
+        "GET", ig_id, step="ig-profile",
+        params={"fields": "id,username", "access_token": token},
+    )
+    return body if status == 200 else {}
+
+
+async def _subscribe(token: str, ig_id: str) -> bool:
+    status, body = await _graph(
+        "POST", f"{ig_id}/subscribed_apps", step="subscribe",
+        params={"subscribed_fields": SUBSCRIBED_FIELDS, "access_token": token},
+    )
+    return status == 200 and bool((body or {}).get("success", True))
 
 
 async def ensure_identity() -> bool:
@@ -211,111 +291,39 @@ async def ensure_identity() -> bool:
     Nima uchun kerak: webhook'da o'z izohimizni aynan shu ID/username bo'yicha
     ajratamiz. Bilmasak — bot o'z javobini begona izoh deb hisoblab, o'ziga
     javob yozadi va cheksiz halqa boshlanadi.
-
-    Ilgari bu qiymatlar faqat «Ulash» tugmasi bosilganda saqlanardi, ya'ni eski
-    ulanishlarda ular bo'sh qolib ketardi. Endi agent ishga tushganda tokendan
-    foydalanib o'zi aniqlaydi va bazaga yozib qo'yadi — qo'lda qayta ulash
-    talab qilinmaydi.
     """
     if not settings.IG_ACCESS_TOKEN:
         return False
-    if settings.IG_ACCOUNT_ID and settings.IG_USERNAME:
+    if settings.IG_USER_ID and settings.IG_ACCOUNT_ID and settings.IG_USERNAME:
         return True  # allaqachon ma'lum
 
-    me = await _fetch_me(settings.IG_ACCESS_TOKEN)
-    if not me:
+    token = settings.IG_ACCESS_TOKEN
+    try:
+        if settings.IG_USER_ID:
+            account = await _fetch_account(token, settings.IG_USER_ID)
+        else:
+            account = await _assigned_account(token)
+    except ConnectError as exc:
+        account = {}
+        logger.warning("ensure_identity: {}", exc)
+    if not account.get("id"):
         logger.error(
             "Akkaunt ID sini aniqlab bo'lmadi — bot o'z izohini tanimasligi va "
-            "halqaga tushishi mumkin. Tokenni tekshiring."
+            "halqaga tushishi mumkin. Instagram'ni panelda qayta ulang."
         )
         return False
 
-    settings.IG_ACCOUNT_ID = str(me.get("id") or "")
-    settings.IG_USERNAME = str(me.get("username") or "")
-    if not settings.IG_USER_ID:
-        settings.IG_USER_ID = str(me.get("user_id") or "")
+    ig_id = str(account["id"])
+    settings.IG_USER_ID = ig_id
+    settings.IG_ACCOUNT_ID = ig_id
+    settings.IG_USERNAME = str(account.get("username") or settings.IG_USERNAME or "")
 
     from app.runtime_config import push_config
 
     await push_config({
-        "IG_USER_ID": settings.IG_USER_ID,
-        "IG_ACCOUNT_ID": settings.IG_ACCOUNT_ID,
+        "IG_USER_ID": ig_id,
+        "IG_ACCOUNT_ID": ig_id,
         "IG_USERNAME": settings.IG_USERNAME,
     })
-    logger.info(
-        "Akkaunt aniqlandi: account_id={} user_id={} username={}",
-        settings.IG_ACCOUNT_ID, settings.IG_USER_ID, settings.IG_USERNAME,
-    )
-    return True
-
-
-async def _fetch_me(token: str) -> dict:
-    """Akkaunt haqidagi barcha identifikatorlar: `id`, `user_id`, `username`.
-
-    Uchalasi ham kerak: webhook'da `from.id` ba'zan akkauntning o'z `id` si,
-    ba'zan app-scoped `user_id` bo'lib keladi. Bittasiga tayanib qolsak, bot
-    o'z izohini begona deb hisoblab, cheksiz javob halqasiga tushadi.
-    """
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.get(
-            f"{settings.IG_API_BASE.rstrip('/')}/{settings.GRAPH_API_VERSION}/me",
-            params={"fields": "id,user_id,username", "access_token": token},
-        )
-    if resp.status_code != 200:
-        logger.warning("me?fields=id,user_id {}: {}", resp.status_code, resp.text[:200])
-        return {}
-    return resp.json() or {}
-
-
-# ===========================================================================
-# Token yangilash — scheduler har kuni chaqiradi
-# ===========================================================================
-async def refresh_token_if_due() -> bool:
-    """Uzoq muddatli tokenni muddati yaqinlashganda yangilaydi (60 -> yana 60 kun)."""
-    if not settings.IG_ACCESS_TOKEN:
-        return False
-
-    issued = settings.IG_TOKEN_ISSUED_AT
-    if issued:
-        try:
-            when = datetime.fromisoformat(issued)
-            if when.tzinfo is None:
-                when = when.replace(tzinfo=timezone.utc)
-            if datetime.now(timezone.utc) - when < timedelta(days=_REFRESH_AFTER_DAYS):
-                return False  # hali erta
-        except ValueError:
-            logger.warning("IG_TOKEN_ISSUED_AT o'qib bo'lmadi: {}", issued)
-
-    try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.get(
-                f"{settings.IG_API_BASE.rstrip('/')}/refresh_access_token",
-                params={
-                    "grant_type": "ig_refresh_token",
-                    "access_token": settings.IG_ACCESS_TOKEN,
-                },
-            )
-        if resp.status_code != 200:
-            logger.error("Token yangilash {}: {}", resp.status_code, resp.text[:200])
-            from app.telegram.notifier import notify_token_problem
-
-            await notify_token_problem(resp.text[:200])
-            return False
-        new_token = resp.json()["access_token"]
-    except httpx.HTTPError as exc:
-        logger.warning("Token yangilashda ulanish xatosi: {}", exc)
-        return False
-
-    settings.IG_ACCESS_TOKEN = new_token
-    settings.IG_TOKEN_ISSUED_AT = datetime.now(timezone.utc).isoformat()
-
-    from app.runtime_config import push_config
-
-    await push_config(
-        {
-            "IG_ACCESS_TOKEN": new_token,
-            "IG_TOKEN_ISSUED_AT": settings.IG_TOKEN_ISSUED_AT,
-        }
-    )
-    logger.info("Instagram tokeni yangilandi (yana 60 kun)")
+    logger.info("Akkaunt aniqlandi: ig_id={} username={}", ig_id, settings.IG_USERNAME)
     return True

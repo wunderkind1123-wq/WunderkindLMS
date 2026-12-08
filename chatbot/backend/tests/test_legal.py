@@ -34,12 +34,12 @@ def signed(user_id: str = "ig-user-1", secret: str = SECRET, **extra) -> str:
 
 @pytest.fixture
 def app_secret(database):
-    """IG_APP_SECRET stored like the panel does (a disconnect reloads settings from DB)."""
+    """META_APP_SECRET stored like the panel does (a disconnect reloads settings from DB)."""
     from app import runtime_config
 
     async def save():
         async with database() as db:
-            await runtime_config.save(db, {"IG_APP_SECRET": SECRET})
+            await runtime_config.save(db, {"META_APP_SECRET": SECRET})
     run(save())
     return SECRET
 
@@ -232,8 +232,8 @@ def test_own_account_deletion_disconnects_instagram(client, app_secret, database
                 "IG_TOKEN_ISSUED_AT"):
         assert getattr(settings, key) == "", key
     stored = {s.key for s in db_all(database, Setting)}
-    assert stored == {"IG_APP_SECRET"}                   # the app config itself stays
-    assert settings.IG_APP_SECRET == SECRET
+    assert stored == {"META_APP_SECRET"}                   # the app config itself stays
+    assert settings.META_APP_SECRET == SECRET
     (alert,) = fake_tg.of("alert")
     assert "uzildi" in alert["text"]
 

@@ -37,14 +37,14 @@ async def verify(request: Request):
 
 
 def _valid_signature(raw: bytes, signature: str | None) -> bool:
-    if not settings.IG_APP_SECRET:
+    if not settings.META_APP_SECRET:
         # Without the app secret we cannot verify the sender — reject.
-        logger.warning("IG_APP_SECRET is not set — webhook rejected")
+        logger.warning("META_APP_SECRET is not set — webhook rejected")
         return False
     if not signature or not signature.startswith("sha256="):
         return False
     expected = hmac.new(
-        settings.IG_APP_SECRET.encode(), raw, hashlib.sha256
+        settings.META_APP_SECRET.encode(), raw, hashlib.sha256
     ).hexdigest()
     return hmac.compare_digest(signature.split("=", 1)[1], expected)
 

@@ -86,6 +86,7 @@ async def agent_status() -> dict:
         },
         "legal_urls": legal_urls(base),
         "telegram_webhook": await telegram_webhook_state(tg_url),
-        "instagram_ready": bool(settings.IG_APP_ID and settings.IG_APP_SECRET
-                                and settings.IG_VERIFY_TOKEN and base),
+        "instagram_ready": bool(settings.META_APP_ID and settings.META_APP_SECRET
+                                and settings.META_CONFIG_ID and settings.IG_VERIFY_TOKEN
+                                and base),
     }
