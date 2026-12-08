@@ -152,6 +152,19 @@ async def _process_event(event: IncomingEvent, *, skip_dedup: bool = False,
         out.escalate_to_human, out.reply,
     )
 
+    # 3a. The AI chose silence on a public comment (spam, ads, provocation):
+    #     no public reply and no Direct; still alert staff if it asked to.
+    if event.kind == "comment" and not out.reply.strip():
+        logger.info("Comment left unanswered by rule (intent={}): {}",
+                    out.intent, event.comment_id)
+        if out.escalate_to_human:
+            try:
+                await notifier.notify_hot_lead(event.username, out, channel=event.channel,
+                                               known=known)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Telegram alert failed: {}", exc)
+        return
+
     # 4. Deliver
     delivered = False
     try:
@@ -238,8 +251,9 @@ async def _deliver(event: IncomingEvent, out: AgentOutput, *, is_first: bool = F
         ok = bool(await instagram.reply_to_comment(event.comment_id, out.reply))
         if out.move_to_dm:
             text = with_disclosure(
-                "Assalomu alaykum! Batafsil ma'lumotni shu yerda yozib beraman 👇 "
-                "Farzandingiz nechanchi sinfga o'qishga kiradi?"
+                (out.dm_message or "").strip()
+                or "Assalomu alaykum! Batafsil ma'lumotni shu yerda yozib beraman 👇 "
+                   "Farzandingiz nechanchi sinfga o'qishga kiradi?"
             )
             await store.mark_sent(event.sender_id, text)
             await instagram.send_private_reply(event.comment_id, text)

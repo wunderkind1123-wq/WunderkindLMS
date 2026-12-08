@@ -99,8 +99,13 @@ jpeg/png/webp). Greeting in `settings.TG_MENU_GREETING`.
 Groups and keys (secret = masked in API, write-only):
 - **ai**: AI_PROVIDER(claude|gemini), ANTHROPIC_API_KEY*, CLAUDE_MODEL,
   GEMINI_API_KEY*, GEMINI_MODEL, AI_MAX_TOKENS, AI_EFFORT(low|medium|high)
-- **knowledge**: KB_COMPANY, KB_COURSES, KB_SCHEDULE, KB_PROMO, KB_FAQ, KB_RULES
-  (textareas; shown on the separate "Bilim bazasi" page)
+- **knowledge**: KB_COMPANY, KB_COURSES, KB_SCHEDULE, KB_PROMO, KB_FAQ, KB_RULES,
+  KB_COMMENT_RULES (textareas; shown on the separate "Bilim bazasi" page).
+  KB_COMMENT_RULES is NOT part of the cached knowledge text: it is added to the
+  per-turn context only for public comments and overrides the built-in
+  5-type comment rules (prompts.py). For comments the AI may return an empty
+  `reply` (= stay silent; staff alerted if `escalate_to_human`) and a
+  `dm_message` sent as the private reply when `move_to_dm` is true.
 - **instagram**: IG_APP_ID, IG_APP_SECRET*, IG_VERIFY_TOKEN*,
   hidden: IG_ACCESS_TOKEN*, IG_USER_ID, IG_ACCOUNT_ID, IG_USERNAME,
   IG_TOKEN_ISSUED_AT, GRAPH_API_VERSION
