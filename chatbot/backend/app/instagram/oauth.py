@@ -106,7 +106,7 @@ def _page(title: str, body: str, ok: bool = True) -> HTMLResponse:
 <title>{title}</title>
 <body style="font-family:system-ui,sans-serif;max-width:640px;margin:60px auto;padding:0 20px;line-height:1.6">
 <h2 style="color:{color}">{title}</h2>{body}
-<p><a href="/settings" style="display:inline-block;margin-top:12px;padding:10px 16px;background:#4f46e5;color:#fff;border-radius:8px;text-decoration:none">← Admin panelga qaytish</a></p></body>""",
+<p><a href="{settings.public_path}/" style="display:inline-block;margin-top:12px;padding:10px 16px;background:#4f46e5;color:#fff;border-radius:8px;text-decoration:none">← Admin panelga qaytish</a></p></body>""",
         status_code=200 if ok else 400,
     )
 

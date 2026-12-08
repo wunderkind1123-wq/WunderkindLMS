@@ -1,7 +1,11 @@
 # Inside WunderkindLMS (docs/modules/chatbot.md §2). The LMS Caddy (ports 80/443, Cloudflare in
 # front) forwards two things here over the private Docker network:
-#   lms.wunderkindedu.uz/chatbot/*  -> the panel (SPA built with VITE_BASE=/chatbot/) and its /api
+#   lms.wunderkindedu.uz/chatbot/*  -> the panel (SPA built with VITE_BASE=/chatbot/) and its /api,
+#                                      plus the public routes below under the same prefix
 #   chatbot.wunderkindedu.uz/*      -> webhooks, OAuth, legal pages, forms — unchanged public URLs
+# The public routes answer both at the root and under /chatbot/, so PUBLIC_URL may be either
+# https://chatbot.wunderkindedu.uz or https://lms.wunderkindedu.uz/chatbot (pages prefix their links
+# with PUBLIC_URL's path). None of them clashes with a panel route.
 # X-Forwarded-* are trusted only from private ranges, i.e. from the LMS Caddy, which sets the
 # real visitor IP from Cloudflare.
 {
@@ -14,13 +18,13 @@
 :80 {
 	encode gzip
 
-	@forms path /f/*
+	@forms path /f/* /chatbot/f/*
 	request_body @forms {
 		max_size 256KB
 	}
 
 	handle_path /chatbot/* {
-		@api path /api/*
+		@api path /api/* /webhook/* /connect/* /health /privacy /terms /data-deletion /go/* /f/*
 		handle @api {
 			reverse_proxy {$BACKEND_UPSTREAM:chatbot-backend:8000}
 		}
