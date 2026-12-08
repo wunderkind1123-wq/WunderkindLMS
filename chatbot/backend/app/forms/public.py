@@ -198,7 +198,7 @@ def _page(title: str, body: str, *, description: str = "", status: int = 200) ->
         + (f"<meta property=\"og:description\" content=\"{og}\">" if og else "")
         + f"<title>{escape(title)}</title><style>{_CSS}</style></head>"
         f"<body><main>{body}<p class=\"foot\">Ma'lumotlaringiz "
-        "<a href=\"/privacy\">maxfiylik siyosati</a>ga muvofiq saqlanadi.</p></main></body></html>"
+        f"<a href=\"{settings.public_path}/privacy\">maxfiylik siyosati</a>ga muvofiq saqlanadi.</p></main></body></html>"
     )
     return HTMLResponse(doc, status_code=status, headers=_HEADERS)
 
@@ -278,7 +278,7 @@ def render_form(form: Form, *, values: Optional[dict[str, Any]] = None,
             f'<div class="card q{" err" if error else ""}">'
             f'<label class="label"{label_for}>{escape(spec["label"])}{star}</label>{help_text}'
             f'{_input(spec, values.get(field_id, ""))}{error_html}</div>')
-    parts.append(f'<form method="post" action="/f/{escape(form.slug)}">{"".join(hidden)}'
+    parts.append(f'<form method="post" action="{settings.public_path}/f/{escape(form.slug)}">{"".join(hidden)}'
                  f'{"".join(questions)}<button type="submit">'
                  f'{escape(form.submit_label or "Yuborish")}</button></form>')
     return _page(form.title, "".join(parts), description=form.description, status=status)
@@ -288,7 +288,7 @@ def render_done(form: Form) -> HTMLResponse:
     message = form.success_message.strip() or service.DEFAULT_SUCCESS
     body = (f'<div class="card head done"><p class="ok">✅</p><h1>{escape(form.title)}</h1>'
             f'<p class="desc">{escape(message)}</p>'
-            f'<a class="again" href="/f/{escape(form.slug)}">Yana javob yuborish</a></div>')
+            f'<a class="again" href="{settings.public_path}/f/{escape(form.slug)}">Yana javob yuborish</a></div>')
     return _page(form.title, body, description=form.description)
 
 

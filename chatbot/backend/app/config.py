@@ -212,6 +212,15 @@ class Settings(BaseSettings):
         return self.PUBLIC_URL
 
     @property
+    def public_path(self) -> str:
+        """Path part of PUBLIC_URL without the trailing slash: "" on its own domain
+        (https://chatbot.example.uz), "/chatbot" when served under the LMS domain
+        (https://lms.example.uz/chatbot). Prefix links in server-rendered pages."""
+        from urllib.parse import urlsplit
+
+        return urlsplit(self.PUBLIC_URL or "").path.rstrip("/")
+
+    @property
     def tg_webhook_secret(self) -> str:
         """Configured secret, or one derived from SECRET_KEY — never empty, so
         the Telegram webhook is never open to forged updates."""

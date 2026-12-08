@@ -151,7 +151,7 @@ _NAV = (
 def _page(path: str, title_uz: str, title_en: str, body_uz: str, body_en: str, *,
           top: str = "", status_code: int = 200, cache: bool = True) -> HTMLResponse:
     links = "".join(
-        f'<a href="{href}"{" aria-current=page" if href == path else ""}>{uz} / {en}</a>'
+        f'<a href="{settings.public_path}{href}"{" aria-current=page" if href == path else ""}>{uz} / {en}</a>'
         for href, uz, en in _NAV
     )
     updated_uz = LAST_UPDATED.strftime("%d.%m.%Y")
@@ -275,7 +275,7 @@ so'ragunga qadar.</p>
 <p>Siz ma'lumotlaringizni ko'rish, tuzatish yoki o'chirishni so'rashingiz, xabar olishdan
 voz kechishingiz mumkin. Telegram botda <b>/stop</b> buyrug'i qo'llanmadan keyingi
 xabarlarni to'xtatadi. O'chirish uchun {_write_to_us("uz")} yoki
-<a href="/data-deletion">Ma'lumotlarni o'chirish</a> sahifasidagi ko'rsatmalardan
+<a href="{settings.public_path}/data-deletion">Ma'lumotlarni o'chirish</a> sahifasidagi ko'rsatmalardan
 foydalaning. So'rovlar {DELETION_DAYS} kun ichida bajariladi.</p>
 
 <h2>8. Bolalar</h2>
@@ -377,7 +377,7 @@ delete it.</p>
 <p>You can ask to see, correct or delete your data and opt out of messages. The
 <b>/stop</b> command in our Telegram bot stops the messages sent after the guide. To
 request deletion, write to {_write_to_us("en")} or follow the instructions on the
-<a href="/data-deletion">Data Deletion</a> page. We complete requests within
+<a href="{settings.public_path}/data-deletion">Data Deletion</a> page. We complete requests within
 {DELETION_DAYS} days.</p>
 
 <h2>8. Children</h2>
@@ -458,7 +458,7 @@ e'lon qilinadi.</p>
 muzokara yo'li bilan, kelishilmasa O'zbekiston Respublikasi sudlarida hal qilinadi.</p>
 
 <h2>11. Maxfiylik va aloqa</h2>
-<p>Ma'lumotlaringiz <a href="/privacy">Maxfiylik siyosati</a>ga muvofiq qayta ishlanadi.</p>
+<p>Ma'lumotlaringiz <a href="{settings.public_path}/privacy">Maxfiylik siyosati</a>ga muvofiq qayta ishlanadi.</p>
 {_contact_list("uz")}
 """
 
@@ -521,7 +521,7 @@ break these rules. Changes are published on this page.</p>
 settled by negotiation and, failing that, by the courts of the Republic of Uzbekistan.</p>
 
 <h2>11. Privacy and contact</h2>
-<p>We process your data according to our <a href="/privacy">Privacy Policy</a>.</p>
+<p>We process your data according to our <a href="{settings.public_path}/privacy">Privacy Policy</a>.</p>
 {_contact_list("en")}
 """
 
@@ -569,7 +569,7 @@ def _lookup_form(lang: str, code: str = "") -> str:
     label = "Tasdiqlash kodi" if uz else "Confirmation code"
     button = "Tekshirish" if uz else "Check"
     ident = "code-uz" if uz else "code-en"
-    return (f'<form method="get" action="/data-deletion"><label for="{ident}" hidden>{label}</label>'
+    return (f'<form method="get" action="{settings.public_path}/data-deletion"><label for="{ident}" hidden>{label}</label>'
             f'<input id="{ident}" name="code" value="{_e(code)}" maxlength="64" '
             f'placeholder="{label}" autocomplete="off" required>'
             f'<button type="submit">{button}</button></form>')
