@@ -355,17 +355,12 @@ public sealed partial class HrTasksService(
     //  Telegram — every chat of a user (telegram_accounts), never throws
     // =====================================================================
 
-    /// <summary>userId → Telegram chat ids (private chat id == Telegram user id).</summary>
-    private async Task<Dictionary<string, List<long>>> ChatsAsync(IEnumerable<string> userIds, CancellationToken ct)
-    {
-        var ids = userIds.Distinct().ToList();
-        if (ids.Count == 0) return [];
-        var rows = await db.TelegramAccounts.AsNoTracking()
-            .Where(a => ids.Contains(a.UserId))
-            .Select(a => new { a.UserId, a.TelegramUserId })
-            .ToListAsync(ct);
-        return rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.Select(r => r.TelegramUserId).Distinct().ToList());
-    }
+    /// <summary>
+    /// userId → Telegram chat ids (private chat id == Telegram user id): the active account of a chat AND a
+    /// saved one (2026-12-09 — a staff member whose child's account is active still gets their tasks).
+    /// </summary>
+    private Task<Dictionary<string, List<long>>> ChatsAsync(IEnumerable<string> userIds, CancellationToken ct) =>
+        Services.TelegramSavedAccounts.ChatsOfUsersAsync(db, userIds.Distinct().ToList(), ct);
 
     /// <summary>Sends <paramref name="html"/> to every chat of the user; returns messages delivered.</summary>
     private async Task<int> SendToUserAsync(string userId, string html, CancellationToken ct, (byte[] Bytes, string Name, string Type)? voice = null)

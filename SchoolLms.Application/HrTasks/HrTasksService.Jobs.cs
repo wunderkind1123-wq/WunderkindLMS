@@ -370,12 +370,18 @@ public sealed partial class HrTasksService
 
         var key = HrTaskAccess.PermissionKey;
         var viewKey = key + Roles.ViewSuffix;
-        var recipients = await (from u in db.Users.AsNoTracking()
-                                join a in db.TelegramAccounts.AsNoTracking() on u.Id equals a.UserId
-                                where u.Role == Roles.Admin || u.Role == Roles.SuperAdmin
-                                      || (u.Role == Roles.Staff && (u.Permissions.Contains(key) || u.Permissions.Contains(viewKey)))
-                                select new { u.Id, u.Role, a.TelegramUserId }).ToListAsync(ct);
+        var people = await db.Users.AsNoTracking()
+            .Where(u => u.Role == Roles.Admin || u.Role == Roles.SuperAdmin
+                        || (u.Role == Roles.Staff && (u.Permissions.Contains(key) || u.Permissions.Contains(viewKey))))
+            .Select(u => new { u.Id, u.Role }).ToListAsync(ct);
+        // active AND saved accounts of a chat (2026-12-09), like every personal HR message
+        var chatsOf = await ChatsAsync(people.Select(p => p.Id), ct);
+        var recipients = people
+            .SelectMany(p => chatsOf.GetValueOrDefault(p.Id, []).Select(chat => new { p.Id, p.Role, TelegramUserId = chat }))
+            .ToList();
         if (recipients.Count == 0) return 0;
+        // two such accounts saved on one Telegram — that chat gets each digest once
+        var delivered = new HashSet<(long Chat, string Scope)>();
 
         var userIds = recipients.Select(r => r.Id).Distinct().ToList();
         var hrRows = await db.HrEmployees.AsNoTracking().Where(e => userIds.Contains(e.UserId)).ToDictionaryAsync(e => e.UserId, ct);
@@ -403,6 +409,7 @@ public sealed partial class HrTasksService
                     }
                     cache[cacheKey] = chunks;
                 }
+                if (!delivered.Add((r.TelegramUserId, cacheKey))) continue;
                 foreach (var chunk in chunks)
                     if (await SafeSendAsync(r.TelegramUserId, chunk, ct)) sent++;
             }

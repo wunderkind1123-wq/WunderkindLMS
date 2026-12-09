@@ -170,10 +170,13 @@ public class TelegramBotService(
         using var scope = sp.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
         var roles = TelegramPanelKeys.TasksRoles.ToArray();
-        var accounts = await (from a in db.TelegramAccounts
-                              join u in db.Users on a.UserId equals u.Id
-                              where roles.Contains(u.Role) && (a.PanelKeyIssuedAt == null || a.PanelKeyIssuedAt < since)
-                              select a).ToListAsync(ct);
+        // the active account OR one saved on the chat (same rule as TelegramPanelKeys.HasTasksButtonAsync)
+        var staff = db.Users.Where(u => roles.Contains(u.Role)).Select(u => u.Id);
+        var accounts = await db.TelegramAccounts
+            .Where(a => (a.PanelKeyIssuedAt == null || a.PanelKeyIssuedAt < since)
+                        && (staff.Contains(a.UserId)
+                            || db.TelegramSavedAccounts.Any(s => s.TelegramUserId == a.TelegramUserId && staff.Contains(s.UserId))))
+            .ToListAsync(ct);
         var sent = 0;
         foreach (var account in accounts)
         {

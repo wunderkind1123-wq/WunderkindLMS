@@ -5,7 +5,10 @@
  * kimligini esa server aytadi — shuning uchun o'qituvchi va ota-ona uchun
  * alohida ilova yasamaymiz, faqat panelni almashtiramiz.
  */
+import { useEffect, useState } from 'react'
 import { SessionProvider, useSession } from './lib/session'
+import { api } from './lib/api'
+import { clearOpenTarget, openTarget } from './lib/openTarget'
 import { ErrorState, Loader } from './components/ui'
 import { TeacherPanel } from './screens/TeacherPanel'
 import { ParentPanel } from './screens/ParentPanel'
@@ -20,11 +23,55 @@ const PARENT_ROLES = ['parent', 'student']
 // bo'lmasdan"): xodim o'z ish joyiga kiradi, topshiriqlar u yerdagi menyuda —
 // "Mening topshiriqlarim". O'qituvchida esa o'z panelidagi "Topshiriqlar" tabi.
 const PANEL_ROLES = ['staff', 'admin', 'superadmin', 'cashier']
+// «📋 Mening topshiriqlarim» kimda ochiladi (server: TelegramPanelKeys.TasksRoles).
+const TASK_ROLES = ['teacher', 'staff', 'admin', 'superadmin']
+
+/**
+ * «📋 Mening topshiriqlarim» (?open=tasks, 2026-12-09) ota-ona yoki o'quvchi hisobi faol bo'lgan
+ * Telegram'dan bosilsa — masalan farzandi maktabda o'qiydigan xodim: shu Telegram'da saqlangan
+ * xodim hisobiga o'zi o'tadi (parolsiz, xuddi hisob almashtirgichdagidek), keyin topshiriqlar ochiladi.
+ * Bunday hisob topilmasa yoki xato bo'lsa — odatdagi panel.
+ * Qaytaradi: true — hali almashtirilmoqda (panelni chizmang).
+ */
+function useTasksAccount(status, user, switchAccount) {
+  const [pending, setPending] = useState(() => openTarget() === 'tasks')
+
+  useEffect(() => {
+    if (!pending || status !== 'ready') return
+    if (TASK_ROLES.includes(user?.role)) {
+      setPending(false)
+      return
+    }
+    let cancelled = false
+    const giveUp = () => {
+      if (cancelled) return
+      clearOpenTarget()
+      setPending(false)
+    }
+    api
+      .get('/tg/accounts')
+      .then((res) => {
+        if (cancelled) return
+        const staff = (res?.accounts || []).find((a) => !a.active && TASK_ROLES.includes(a.role))
+        if (!staff) return giveUp()
+        // muvaffaqiyatda sessiya yangi hisobga o'tadi — effekt qayta ishlab, pending'ni o'chiradi
+        return switchAccount(staff.userId).catch(giveUp)
+      })
+      .catch(giveUp)
+    return () => {
+      cancelled = true
+    }
+  }, [pending, status, user, switchAccount])
+
+  return pending && status === 'ready'
+}
 
 function Shell() {
-  const { status, user, error, retry, adoptSession } = useSession()
+  const { status, user, error, retry, adoptSession, switchAccount } = useSession()
+  const switching = useTasksAccount(status, user, switchAccount)
 
   if (status === 'loading') return <Loader label="Kirilmoqda…" />
+  if (switching) return <Loader label="Topshiriqlar ochilmoqda…" />
 
   // Telegramdan tashqarida — login va parol bilan. Bu demoga tayyorlanish va
   // brauzerdan tekshirish uchun; hech qanday chetlab o'tish yo'q.

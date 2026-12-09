@@ -46,6 +46,26 @@ public static class TelegramSavedAccounts
         await db.SaveChangesAsync(ct);
     }
 
+    /// <summary>
+    /// Every chat a user is signed in on — the ACTIVE account of a chat, and a SAVED one on a chat that is
+    /// still linked (client, 2026-12-09: a staff member whose daughter's account is the active one got no
+    /// HR messages). Personal messages follow these chats. User id → chats.
+    /// </summary>
+    public static async Task<Dictionary<string, List<long>>> ChatsOfUsersAsync(
+        IAppDbContext db, IReadOnlyCollection<string> userIds, CancellationToken ct = default)
+    {
+        if (userIds.Count == 0) return [];
+        var active = await db.TelegramAccounts.AsNoTracking()
+            .Where(a => userIds.Contains(a.UserId))
+            .Select(a => new { a.UserId, a.TelegramUserId }).ToListAsync(ct);
+        var saved = await db.TelegramSavedAccounts.AsNoTracking()
+            .Where(s => userIds.Contains(s.UserId) && db.TelegramAccounts.Any(a => a.TelegramUserId == s.TelegramUserId))
+            .Select(s => new { s.UserId, s.TelegramUserId }).ToListAsync(ct);
+        return active.Concat(saved)
+            .GroupBy(r => r.UserId)
+            .ToDictionary(g => g.Key, g => g.Select(r => r.TelegramUserId).Distinct().ToList());
+    }
+
     /// <summary>The Telegram's accounts, most recently used first.</summary>
     public static async Task<List<TelegramSavedAccount>> ListAsync(IAppDbContext db, long telegramUserId, CancellationToken ct = default) =>
         await db.TelegramSavedAccounts.AsNoTracking()

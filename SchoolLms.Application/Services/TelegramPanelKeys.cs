@@ -124,11 +124,17 @@ public static class TelegramPanelKeys
         inline_keyboard = new[] { new[] { new { text = "📋 Topshiriqlarni ochish", web_app = new { url = WithOpenTasks(miniAppUrl) } } } },
     };
 
-    /// <summary>Does the account's user get <see cref="TasksButtonText"/>? Unknown user — no.</summary>
+    /// <summary>
+    /// Does this chat get <see cref="TasksButtonText"/>? Yes when its active account OR any account saved on
+    /// it is staff / teacher / management (2026-12-09: a staff parent whose child's account is the active
+    /// one — the Mini App then switches to the staff account by itself).
+    /// </summary>
     public static async Task<bool> HasTasksButtonAsync(IAppDbContext db, TelegramAccount account, CancellationToken ct = default)
     {
-        var role = await db.Users.AsNoTracking().Where(u => u.Id == account.UserId).Select(u => u.Role).FirstOrDefaultAsync(ct);
-        return role is not null && TasksRoles.Contains(role);
+        var roles = TasksRoles.ToArray();
+        var userIds = db.TelegramSavedAccounts.Where(s => s.TelegramUserId == account.TelegramUserId).Select(s => s.UserId);
+        return await db.Users.AsNoTracking()
+            .AnyAsync(u => (u.Id == account.UserId || userIds.Contains(u.Id)) && roles.Contains(u.Role), ct);
     }
 
     /// <summary>

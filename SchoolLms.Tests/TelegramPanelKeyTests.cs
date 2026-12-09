@@ -341,7 +341,71 @@ public class TelegramPanelKeyTests(ApiFixture fixture)
         Assert.DoesNotContain(again.Requests, r => r.GetProperty("chat_id").GetInt64() == teacher.TelegramUserId);
     }
 
+    /// <summary>
+    /// Client, 2026-12-09: "meni qizim ham maktabda oqiydi. shunga tugma chiqmadi" — the child's account is
+    /// the active one, the parent's staff account is saved on the same Telegram.
+    /// </summary>
+    [Fact]
+    public async Task Farzand_hisobi_faol_xodim_hisobi_saqlangan_chatda_ham_tugma_va_elon()
+    {
+        var (_, child) = await LinkedAsync(Roles.Student);
+        var (staff, _) = await fixture.Api.SeedUserAsync(Roles.Staff);
+        await SaveOnAsync(child.TelegramUserId, staff.Id);
+        await IssueAsync(child.Id);
+        var since = AppClock.Now.AddSeconds(1);
+        await Task.Delay(1100);
+
+        var start = new RecordingHandler();
+        await Bot(start).HandleUpdateAsync(TextUpdate(child.TelegramUserId, "/start"), default);
+        var rows = Assert.Single(start.Requests).GetProperty("reply_markup").GetProperty("keyboard");
+        Assert.Equal(2, rows.GetArrayLength());
+
+        // the /start above already gave the new keyboard — the announcement skips this chat
+        var note = new RecordingHandler();
+        await Bot(note).SendTasksButtonAnnouncementAsync(since);
+        Assert.DoesNotContain(note.Requests, r => r.GetProperty("chat_id").GetInt64() == child.TelegramUserId);
+    }
+
+    [Fact]
+    public async Task Elon_saqlangan_xodim_hisobi_bor_chatga_ham_boradi()
+    {
+        var (_, child) = await LinkedAsync(Roles.Student);
+        var (staff, _) = await fixture.Api.SeedUserAsync(Roles.Teacher);
+        await SaveOnAsync(child.TelegramUserId, staff.Id);
+        await IssueAsync(child.Id);
+        var since = AppClock.Now.AddSeconds(1);
+        await Task.Delay(1100);
+
+        var note = new RecordingHandler();
+        await Bot(note).SendTasksButtonAnnouncementAsync(since);
+        Assert.Single(note.Requests, r => r.GetProperty("chat_id").GetInt64() == child.TelegramUserId);
+    }
+
+    [Fact]
+    public async Task Shaxsiy_xabar_chatlari_faol_va_saqlangan_hisobni_oladi()
+    {
+        var (_, child) = await LinkedAsync(Roles.Student);
+        var (staff, staffOwn) = await LinkedAsync(Roles.Staff);   // the staff member's own linked phone too
+        var (lonely, _) = await fixture.Api.SeedUserAsync(Roles.Staff);
+        await SaveOnAsync(child.TelegramUserId, staff.Id);
+        await SaveOnAsync(Interlocked.Increment(ref _telegram), lonely.Id); // saved on a chat with no link → not reachable
+
+        await fixture.Api.WithDbAsync(async db =>
+        {
+            var chats = await TelegramSavedAccounts.ChatsOfUsersAsync(db, [staff.Id, lonely.Id]);
+            Assert.Equal([child.TelegramUserId, staffOwn.TelegramUserId], chats[staff.Id].Order());
+            Assert.False(chats.ContainsKey(lonely.Id));
+        });
+    }
+
     // ------------------------------------------------------------------ yordamchilar
+
+    private async Task SaveOnAsync(long telegramUserId, string userId) =>
+        await fixture.Api.WithDbAsync(async db =>
+        {
+            db.TelegramSavedAccounts.Add(new TelegramSavedAccount { TelegramUserId = telegramUserId, UserId = userId });
+            await db.SaveChangesAsync();
+        });
 
     private async Task<(AppUser User, TelegramAccount Account)> LinkedAsync(string role)
     {
