@@ -275,6 +275,72 @@ public class TelegramPanelKeyTests(ApiFixture fixture)
         Assert.Equal(0, await bot.SendMissingPanelKeyboardsAsync()); // once only
     }
 
+    // ------------------------------------------------------------------ «📋 Mening topshiriqlarim» (2026-12-09)
+
+    [Theory]
+    [InlineData(Roles.Teacher)]
+    [InlineData(Roles.Staff)]
+    [InlineData(Roles.Admin)]
+    [InlineData(Roles.SuperAdmin)]
+    public async Task Xodim_oqituvchi_rahbarda_panel_tagida_topshiriqlar_tugmasi(string role)
+    {
+        var (_, account) = await LinkedAsync(role);
+        var handler = new RecordingHandler();
+
+        await Bot(handler).HandleUpdateAsync(TextUpdate(account.TelegramUserId, "/start"), default);
+
+        var rows = Assert.Single(handler.Requests).GetProperty("reply_markup").GetProperty("keyboard");
+        Assert.Equal(2, rows.GetArrayLength());
+        var panel = rows[0][0];
+        var tasks = rows[1][0];
+        Assert.Equal(TelegramPanelKeys.ButtonText, panel.GetProperty("text").GetString());
+        Assert.Equal(TelegramPanelKeys.TasksButtonText, tasks.GetProperty("text").GetString());
+        // the same key (one keyboard = one key) + open=tasks
+        var panelUrl = panel.GetProperty("web_app").GetProperty("url").GetString()!;
+        Assert.Equal(panelUrl + "&open=tasks", tasks.GetProperty("web_app").GetProperty("url").GetString());
+    }
+
+    [Theory]
+    [InlineData("parent")]
+    [InlineData(Roles.Student)]
+    [InlineData(Roles.Cashier)]
+    public async Task Ota_ona_oquvchi_kassirda_faqat_panel_tugmasi(string role)
+    {
+        var (_, account) = await LinkedAsync(role);
+        var handler = new RecordingHandler();
+
+        await Bot(handler).HandleUpdateAsync(TextUpdate(account.TelegramUserId, "/start"), default);
+
+        var rows = Assert.Single(handler.Requests).GetProperty("reply_markup").GetProperty("keyboard");
+        Assert.Equal(1, rows.GetArrayLength());
+        Assert.DoesNotContain("open=tasks", rows.ToString());
+    }
+
+    [Fact]
+    public async Task Topshiriqlar_eloni_faqat_xodimlarga_va_bir_marta()
+    {
+        var (_, teacher) = await LinkedAsync(Roles.Teacher);
+        var (_, parent) = await LinkedAsync("parent");
+        await IssueAsync(teacher.Id);
+        await IssueAsync(parent.Id);
+        var since = AppClock.Now.AddSeconds(1);                   // both keyboards are older than this
+        await Task.Delay(1100);
+        var handler = new RecordingHandler();
+        var bot = Bot(handler);
+
+        Assert.True(await bot.SendTasksButtonAnnouncementAsync(since) >= 1);
+
+        var toTeacher = Assert.Single(handler.Requests, r => r.GetProperty("chat_id").GetInt64() == teacher.TelegramUserId);
+        Assert.Equal(TelegramBotService.TasksButtonNote, toTeacher.GetProperty("text").GetString());
+        Assert.Equal(2, toTeacher.GetProperty("reply_markup").GetProperty("keyboard").GetArrayLength());
+        Assert.DoesNotContain(handler.Requests, r => r.GetProperty("chat_id").GetInt64() == parent.TelegramUserId);
+
+        // a restart with the same setting sends nothing again to them
+        var again = new RecordingHandler();
+        await Bot(again).SendTasksButtonAnnouncementAsync(since);
+        Assert.DoesNotContain(again.Requests, r => r.GetProperty("chat_id").GetInt64() == teacher.TelegramUserId);
+    }
+
     // ------------------------------------------------------------------ yordamchilar
 
     private async Task<(AppUser User, TelegramAccount Account)> LinkedAsync(string role)

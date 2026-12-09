@@ -84,12 +84,52 @@ public static class TelegramPanelKeys
     /// school's notifications follow the signed-in accounts (<see cref="TelegramSavedAccounts.SyncRegistrationsAsync"/>).
     /// Sending it also replaces an older keyboard that still had the phone row.
     /// </summary>
-    public static object Keyboard(string panelUrl) => new
+    public static object Keyboard(string panelUrl, bool withTasks = false) => new
     {
-        keyboard = new[] { new object[] { new { text = ButtonText, web_app = new { url = panelUrl } } } },
+        keyboard = withTasks
+            ? new[]
+            {
+                new object[] { new { text = ButtonText, web_app = new { url = panelUrl } } },
+                new object[] { new { text = TasksButtonText, web_app = new { url = WithOpenTasks(panelUrl) } } },
+            }
+            : new[] { new object[] { new { text = ButtonText, web_app = new { url = panelUrl } } } },
         resize_keyboard = true,
         is_persistent = true,
     };
+
+    // -----------------------------------------------------------------------------------------
+    //  «📋 Mening topshiriqlarim» (client, 2026-12-09: "panelni ochishni tagiga Mening
+    //  topshiriqlarimni qoshib ber ... hodimlar, oqituvchilar va rahbariyatda chiqib turishi kerak").
+    //  The same personal key as the panel button (one keyboard = one key) plus `open=tasks`: the Mini
+    //  App opens the teacher's "Topshiriqlar" tab, or the web panel's "Mening topshiriqlarim" page.
+    //  Parents, students and cashiers (no such page) keep the panel button only.
+    // -----------------------------------------------------------------------------------------
+
+    /// <summary>Second keyboard row — for <see cref="TasksRoles"/> only.</summary>
+    public const string TasksButtonText = "📋 Mening topshiriqlarim";
+
+    /// <summary>Roles that see <see cref="TasksButtonText"/>.</summary>
+    public static readonly IReadOnlySet<string> TasksRoles =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Teacher, Roles.Staff, Roles.Admin, Roles.SuperAdmin };
+
+    /// <summary><c>…?k=KEY</c> → <c>…?k=KEY&amp;open=tasks</c> (any address: adds the query if there is none).</summary>
+    public static string WithOpenTasks(string url) => url + (url.Contains('?') ? "&" : "?") + "open=tasks";
+
+    /// <summary>
+    /// Inline «📋 Topshiriqlarni ochish» under the morning task list. Inline web_app launches carry
+    /// <c>initData</c>, so no key is needed — the Mini App signs the chat's account in as usual.
+    /// </summary>
+    public static object TasksInlineButton(string miniAppUrl) => new
+    {
+        inline_keyboard = new[] { new[] { new { text = "📋 Topshiriqlarni ochish", web_app = new { url = WithOpenTasks(miniAppUrl) } } } },
+    };
+
+    /// <summary>Does the account's user get <see cref="TasksButtonText"/>? Unknown user — no.</summary>
+    public static async Task<bool> HasTasksButtonAsync(IAppDbContext db, TelegramAccount account, CancellationToken ct = default)
+    {
+        var role = await db.Users.AsNoTracking().Where(u => u.Id == account.UserId).Select(u => u.Role).FirstOrDefaultAsync(ct);
+        return role is not null && TasksRoles.Contains(role);
+    }
 
     /// <summary>
     /// Sends <paramref name="text"/> with a FRESH panel keyboard to the account's chat and saves
@@ -108,10 +148,11 @@ public static class TelegramPanelKeys
     {
         if (string.IsNullOrWhiteSpace(miniAppUrl) || !telegram.IsConfigured) return null;
         var chat = account.TelegramUserId;
+        var withTasks = await HasTasksButtonAsync(db, account, ct);
 
         var (oldHash, oldIssued) = (account.PanelKeyHash, account.PanelKeyIssuedAt);
         var key = Issue(account);
-        if (!await telegram.SendMessageAsync(chat, text, Keyboard(PanelUrl(miniAppUrl, key)), ct))
+        if (!await telegram.SendMessageAsync(chat, text, Keyboard(PanelUrl(miniAppUrl, key), withTasks), ct))
         {
             (account.PanelKeyHash, account.PanelKeyIssuedAt) = (oldHash, oldIssued);
             return null;

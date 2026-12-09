@@ -10,12 +10,13 @@
  * ruxsati yoki HR qatori bor-yo'qligidan qat'i nazar. Ruxsati olib qo'yilgan bo'lim yashirilmaydi:
  * tab o'z joyida, ichida "bo'lim yopiq" deb yoziladi (server baribir 403 qaytaradi).
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BookOpenCheck, CalendarDays, ClipboardCheck, Home, ListChecks, Lock } from 'lucide-react'
 import { Card, EmptyState, ErrorState, Hero, Loader, Screen, TabBar } from '../components/ui'
 import { useAsync } from '../lib/useAsync'
 import { teacherApi } from '../lib/teacherApi'
 import { hrApi } from '../lib/hrApi'
+import { clearOpenTarget, openTarget } from '../lib/openTarget'
 import { TodayTab } from './teacher/TodayTab'
 import { AttendanceTab } from './teacher/AttendanceTab'
 import { ScheduleTab } from './teacher/ScheduleTab'
@@ -67,7 +68,9 @@ export function TeacherPanel() {
   const hr = useAsync(() => hrApi.probe().catch(() => null), [])
   const hrMe = hr.data
   const hrLoading = hr.loading && hr.data === null
-  const [tab, setTab] = useState('home')
+  // Botdagi «📋 Mening topshiriqlarim» tugmasidan (?open=tasks, 2026-12-09) — darhol "Topshiriqlar" tabi.
+  const [tab, setTab] = useState(() => (openTarget() === 'tasks' ? 'hr' : 'home'))
+  useEffect(() => clearOpenTarget(), [])
   // "Bugun" dan darsga bosilganda davomat o'sha darsda ochilishi uchun.
   const [focusLesson, setFocusLesson] = useState(null)
   // Komendant (2026-10-12): "Bugun" dagi kartadan ochilgan yo'qlama — 'evening' | 'dorm' | null.

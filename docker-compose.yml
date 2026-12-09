@@ -115,6 +115,10 @@ services:
       # "Chatbot" menyusi (docs/modules/chatbot.md §3): chatbot paneliga bir martalik kirish tokeni
       # shu kalit bilan imzolanadi. Bo'sh = menyu "Chatbot hali ulanmagan" deydi.
       Chatbot__SsoKey: "${CHATBOT_SSO_KEY:-}"
+      # «📋 Mening topshiriqlarim» bir martalik e'loni (2026-12-09, TelegramBotService.TasksButtonSince).
+      # Mahalliy vaqt, masalan 2026-12-09T15:00 — shundan oldin klaviatura olgan xodim/o'qituvchi/rahbarlarga
+      # yangi tugma + qisqa xabar boradi (qayta ishga tushganda takrorlanmaydi). Bo'sh = yuborilmaydi.
+      Telegram__TasksButtonSince: "${TG_TASKS_BUTTON_SINCE:-}"
     volumes:
       - uploads:/app/uploads               # yuklangan fayllar (rasm, hujjat) saqlanadi
       - dpkeys:/app/keys                    # DataProtection kalitlari — deploylar oralig'ida saqlanadi

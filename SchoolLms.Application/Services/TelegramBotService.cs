@@ -30,6 +30,25 @@ public class TelegramBotService(
 
     private const string PanelHint = "Panelni ochish uchun pastdagi «🏫 Panelni ochish» tugmasini bosing.";
 
+    /// <summary>Config key: when set, the one-time «📋 Mening topshiriqlarim» announcement runs (see below).</summary>
+    public const string TasksButtonSinceKey = "Telegram:TasksButtonSince";
+
+    /// <summary>
+    /// One-time rollout of «📋 Mening topshiriqlarim» (client, 2026-12-09: "2-yubor"). Staff, teachers and
+    /// management whose keyboard was sent BEFORE this local time get a new keyboard with a short note.
+    /// Idempotent without a flag: the new keyboard carries a fresh key, so its issue time is past this
+    /// moment and nobody gets the note twice — restarts included. Null (not configured) — nothing sent;
+    /// the button then reaches people on their next /start. Tests set it.
+    /// </summary>
+    public DateTime? TasksButtonSince { get; set; } = ParseSince(sp.GetService<IConfiguration>()?[TasksButtonSinceKey]);
+
+    public const string TasksButtonNote =
+        "📋 Yangilik: endi topshiriqlaringiz pastdagi «📋 Mening topshiriqlarim» tugmasida — bir bosishda ochiladi.";
+
+    private static DateTime? ParseSince(string? value) =>
+        DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var at) ? DateTime.SpecifyKind(at, DateTimeKind.Unspecified) : null;
+
     /// <summary>The AI behind director messages (docs/modules/hr-ai-tasks.md); null — the registered one. Tests set it.</summary>
     public IHrTaskAi? HrTaskAi { get; set; }
 
@@ -107,6 +126,11 @@ public class TelegramBotService(
                 logger.LogWarning("Telegram: menyu tugmasini almashtirib bo'lmadi");
             var sent = await SendMissingPanelKeyboardsAsync(ct);
             if (sent > 0) logger.LogInformation("Telegram: {Count} ta akkauntga panel tugmasi yuborildi", sent);
+            if (TasksButtonSince is { } since)
+            {
+                var announced = await SendTasksButtonAnnouncementAsync(since, ct);
+                logger.LogInformation("Telegram: «Mening topshiriqlarim» e'loni {Count} ta akkauntga yuborildi", announced);
+            }
             var synced = await SyncAllRegistrationsAsync(ct);
             logger.LogInformation("Telegram: {Count} ta chat bildirishnoma ro'yxati akkauntlar bo'yicha yangilandi", synced);
         }
@@ -132,6 +156,29 @@ public class TelegramBotService(
                     "Panel endi shu yerda: pastdagi «🏫 Panelni ochish» tugmasini bosing — login va parol shart emas.", ct))
                 sent++;
             // Telegram: ~30 messages/s per bot — a small gap keeps a big school well under it.
+            await Task.Delay(50, ct);
+        }
+        return sent;
+    }
+
+    /// <summary>
+    /// <see cref="TasksButtonSince"/>: every staff / teacher / management account whose keyboard is older
+    /// than <paramref name="since"/> gets the new one with <see cref="TasksButtonNote"/>. Returns messages sent.
+    /// </summary>
+    public async Task<int> SendTasksButtonAnnouncementAsync(DateTime since, CancellationToken ct = default)
+    {
+        using var scope = sp.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
+        var roles = TelegramPanelKeys.TasksRoles.ToArray();
+        var accounts = await (from a in db.TelegramAccounts
+                              join u in db.Users on a.UserId equals u.Id
+                              where roles.Contains(u.Role) && (a.PanelKeyIssuedAt == null || a.PanelKeyIssuedAt < since)
+                              select a).ToListAsync(ct);
+        var sent = 0;
+        foreach (var account in accounts)
+        {
+            if (await TelegramPanelKeys.SendKeyboardAsync(db, telegram, MiniAppUrl, account, TasksButtonNote, ct))
+                sent++;
             await Task.Delay(50, ct);
         }
         return sent;

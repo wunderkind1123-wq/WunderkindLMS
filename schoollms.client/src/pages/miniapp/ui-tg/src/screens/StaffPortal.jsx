@@ -9,11 +9,18 @@
 import { useEffect } from 'react'
 import { LayoutDashboard } from 'lucide-react'
 import { tokenStore } from '../lib/api'
+import { openTarget } from '../lib/openTarget'
 import { Hero, Screen } from '../components/ui'
 
 const HOME = { cashier: '/cashier' }
 
-/** Veb-panelni shu oynada ochadi. HR topshiriqlari o'sha yerda — "Mening topshiriqlarim" menyusi. */
+/** Veb-paneldagi "Mening topshiriqlarim" (`hrtPaths.myTasks`) — kassirda bu sahifa yo'q. */
+const MY_TASKS = '/admin/hr/mening-topshiriqlarim'
+
+/**
+ * Veb-panelni shu oynada ochadi. HR topshiriqlari o'sha yerda — "Mening topshiriqlarim" menyusi.
+ * Botdagi «📋 Mening topshiriqlarim» tugmasidan (`?open=tasks`, 2026-12-09) — darhol o'sha sahifa.
+ */
 export function openPanel(user) {
   const token = tokenStore.get()
   if (token) {
@@ -25,7 +32,8 @@ export function openPanel(user) {
       /* private rejim — panel login so'raydi */
     }
   }
-  window.location.replace(HOME[user.role] ?? '/admin')
+  const tasks = openTarget() === 'tasks' && user.role !== 'cashier'
+  window.location.replace(tasks ? MY_TASKS : (HOME[user.role] ?? '/admin'))
 }
 
 export function StaffPortal({ user }) {

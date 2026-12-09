@@ -228,6 +228,8 @@ public class HrTasksLongAndSelfTests(ApiFixture fixture)
             // morning list: the start day, not the days in between, then the day before and the due day
             await s.SendMorningListsAsync(start, At(2039, 4, 1, 7, 30));
             Assert.Contains(sender.To(e.Chat!.Value), m => m.Contains(title));
+            // the morning list carries «📋 Topshiriqlarni ochish» (2026-12-09)
+            Assert.Contains(sender.WithTasksButton, m => m.Chat == e.Chat.Value && m.Text.Contains(title));
             sender.Messages.Clear();
             await s.SendMorningListsAsync(new DateOnly(2039, 4, 15), At(2039, 4, 15, 7, 30));
             Assert.DoesNotContain(sender.To(e.Chat.Value), m => m.Contains(title));

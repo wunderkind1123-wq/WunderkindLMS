@@ -18,16 +18,28 @@ public interface IHrTelegramSender
     string? BotUsername { get; }
     Task<bool> SendHtmlAsync(long chatId, string html, CancellationToken ct = default);
     Task<bool> SendVoiceAsync(long chatId, byte[] bytes, string fileName, string contentType, string caption, CancellationToken ct = default);
+
+    /// <summary>
+    /// <see cref="SendHtmlAsync"/> with an inline «📋 Topshiriqlarni ochish» button under the message
+    /// (the morning list, client 2026-12-09). Without a Mini App address — the plain message.
+    /// </summary>
+    Task<bool> SendHtmlWithTasksButtonAsync(long chatId, string html, CancellationToken ct = default) =>
+        SendHtmlAsync(chatId, html, ct);
 }
 
 /// <summary>The production sender: <see cref="TelegramService"/> with <c>parse_mode=HTML</c>.</summary>
-public sealed class TelegramHrSender(TelegramService telegram) : IHrTelegramSender
+/// <remarks><paramref name="miniAppUrl"/> — <see cref="TelegramPanelKeys.MiniAppUrl"/>; Program.cs passes it.</remarks>
+public sealed class TelegramHrSender(TelegramService telegram, string? miniAppUrl = null) : IHrTelegramSender
 {
     public bool IsConfigured => telegram.IsConfigured;
     public string? BotUsername => string.IsNullOrWhiteSpace(telegram.BotUsername) ? null : telegram.BotUsername;
 
     public Task<bool> SendHtmlAsync(long chatId, string html, CancellationToken ct = default) =>
         telegram.SendHtmlAsync(chatId, html, ct: ct);
+
+    public Task<bool> SendHtmlWithTasksButtonAsync(long chatId, string html, CancellationToken ct = default) =>
+        telegram.SendHtmlAsync(chatId, html,
+            miniAppUrl is null ? null : TelegramPanelKeys.TasksInlineButton(miniAppUrl), ct);
 
     public Task<bool> SendVoiceAsync(long chatId, byte[] bytes, string fileName, string contentType, string caption, CancellationToken ct = default) =>
         telegram.SendVoiceAsync(chatId, bytes, fileName, contentType, caption, ct);

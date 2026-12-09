@@ -28,6 +28,15 @@ public sealed class FakeHrSender : IHrTelegramSender
         return Task.FromResult(true);
     }
 
+    /// <summary>Texts sent with the «📋 Topshiriqlarni ochish» button (the morning list, 2026-12-09).</summary>
+    public ConcurrentQueue<(long Chat, string Text)> WithTasksButton { get; } = new();
+
+    public Task<bool> SendHtmlWithTasksButtonAsync(long chatId, string html, CancellationToken ct = default)
+    {
+        WithTasksButton.Enqueue((chatId, html));
+        return SendHtmlAsync(chatId, html, ct);
+    }
+
     public Task<bool> SendVoiceAsync(long chatId, byte[] bytes, string fileName, string contentType, string caption, CancellationToken ct = default)
     {
         Voices.Enqueue((chatId, fileName));

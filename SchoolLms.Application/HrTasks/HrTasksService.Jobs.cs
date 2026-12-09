@@ -212,15 +212,21 @@ public sealed partial class HrTasksService
             if (!chats.TryGetValue(group.Key.UserId, out var chatIds)) continue;
             var text = HrTasksTexts.Morning([.. group.Select(r => DigestTask(r.Task, proofs.GetValueOrDefault(r.Task.Id)))], tz, now);
             if (text.Length == 0) continue;
+            // with «📋 Topshiriqlarni ochish» under the list (client, 2026-12-09)
             foreach (var chat in chatIds)
-                if (await SafeSendAsync(chat, text, ct)) sent++;
+                if (await SafeSendAsync(chat, text, ct, tasksButton: true)) sent++;
         }
         return sent;
     }
 
-    private async Task<bool> SafeSendAsync(long chat, string text, CancellationToken ct)
+    private async Task<bool> SafeSendAsync(long chat, string text, CancellationToken ct, bool tasksButton = false)
     {
-        try { return await telegram.SendHtmlAsync(chat, Truncate(text), ct); }
+        try
+        {
+            return tasksButton
+                ? await telegram.SendHtmlWithTasksButtonAsync(chat, Truncate(text), ct)
+                : await telegram.SendHtmlAsync(chat, Truncate(text), ct);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "HR: Telegram xabari yuborilmadi (chat {Chat})", chat);

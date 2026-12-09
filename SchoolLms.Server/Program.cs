@@ -413,8 +413,11 @@ builder.Services.AddHttpClient<SchoolLms.Application.Services.ILessonAnalysisAi,
 // are behind interfaces so tests replace them (no network). ONE scheduler: a tick every 5 minutes,
 // hr_job_runs makes every daily job run once per local day (generate, morning, digest, close).
 builder.Services.AddScoped<SchoolLms.Application.HrTasks.HrTasksService>();
-builder.Services.AddSingleton<SchoolLms.Application.HrTasks.IHrTelegramSender,
-                              SchoolLms.Application.HrTasks.TelegramHrSender>();
+// The Mini App address gives the morning list its «📋 Topshiriqlarni ochish» button (2026-12-09).
+builder.Services.AddSingleton<SchoolLms.Application.HrTasks.IHrTelegramSender>(sp =>
+    new SchoolLms.Application.HrTasks.TelegramHrSender(
+        sp.GetRequiredService<TelegramService>(),
+        TelegramPanelKeys.MiniAppUrl(sp.GetRequiredService<IConfiguration>())));
 builder.Services.AddSingleton<SchoolLms.Application.HrTasks.IHrFileStore,
                               SchoolLms.Application.HrTasks.LocalHrFileStore>();
 builder.Services.AddHostedService<SchoolLms.Application.HrTasks.HrTasksScheduler>();
