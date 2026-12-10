@@ -223,6 +223,14 @@ export async function previewAutoMessage(key: AutoMessageKey, text?: string): Pr
   return data
 }
 
+/** «Menga sinov yuborish» — qoida xabari faqat tugmani bosgan xodimning Telegramiga (ota-onalarga emas). */
+export async function testSendAutoMessage(key: AutoMessageKey, text?: string): Promise<{ sent: number; report: boolean }> {
+  const { data } = await api.post<{ sent: number; report: boolean }>(`/admin/auto-messages/${key}/test-send`, {
+    text: text ?? null,
+  })
+  return data
+}
+
 export async function getAutoMessageLog(params: {
   rule?: string
   from?: string

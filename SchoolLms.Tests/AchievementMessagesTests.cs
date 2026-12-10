@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -267,6 +268,26 @@ public class AchievementMessagesTests(ApiFixture fixture) : IAsyncLifetime
         Assert.NotNull(await service.YorliqAsync(rows[0].Id));
     }
 
+
+    // =====================================================================
+    //  Menga sinov yuborish
+    // =====================================================================
+
+    [Fact]
+    public async Task Menga_sinov_ruxsat_bilan_bot_sozlanmagan_bolsa_aniq_xato()
+    {
+        using var teacher = await fixture.Api.ClientAsAsync(Roles.Teacher);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await teacher.PostAsJsonAsync("/api/admin/auto-messages/paid_on_time/test-send", new { text = (string?)null })).StatusCode);
+
+        using var admin = await fixture.Api.ClientAsAsync(Roles.Admin);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await admin.PostAsJsonAsync("/api/admin/auto-messages/yoq/test-send", new { text = (string?)null })).StatusCode);
+        // The test host has no bot token: a readable refusal, and no parent is touched.
+        var r = await admin.PostAsJsonAsync("/api/admin/auto-messages/paid_on_time/test-send", new { text = (string?)null });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Contains("Telegram", await r.Content.ReadAsStringAsync());
+    }
     // =====================================================================
     //  Helpers
     // =====================================================================

@@ -11,13 +11,14 @@
  * kartasida sozlash (shu muharrir) va o'chirish tugmalari bor.
  */
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CalendarClock, Eye, FileDown, Plus, RotateCcw, Save, Settings2, Trash2 } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Eye, FileDown, Plus, RotateCcw, Save, Send, Settings2, Trash2 } from 'lucide-react'
 import {
   deleteAutoMessageRule,
   getAutoMessageClasses,
   getReportCopyRecipients,
   getAutoMessageRules,
   previewAutoMessage,
+  testSendAutoMessage,
   saveAutoMessageRule,
   type AutoMessageClass,
   type AutoMessagePreview,
@@ -165,6 +166,7 @@ function RuleCard({
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [preview, setPreview] = useState<AutoMessagePreview | null>(null)
   const [previewBusy, setPreviewBusy] = useState(false)
+  const [testBusy, setTestBusy] = useState(false)
   const textRef = useRef<HTMLTextAreaElement>(null)
   const meta = rule.custom
     ? { title: ruleTitle(rule), hint: templateHint(rule, classes) }
@@ -250,6 +252,23 @@ function RuleCard({
       setMsg({ ok: false, text: errorText(e, "Namunani olib bo'lmadi.") })
     } finally {
       setPreviewBusy(false)
+    }
+  }
+
+  const runTestSend = async () => {
+    setTestBusy(true)
+    try {
+      const r = await testSendAutoMessage(rule.key, text)
+      setMsg({
+        ok: true,
+        text:
+          `Sinov xabari Telegramingizga yuborildi (${r.sent} chat). Ota-onalarga hech narsa ketmadi.` +
+          (r.report ? ' Hisobot PDF faylini «Namuna PDF» orqali ko\'ring.' : ''),
+      })
+    } catch (e) {
+      setMsg({ ok: false, text: errorText(e, 'Sinov xabari yuborilmadi.') })
+    } finally {
+      setTestBusy(false)
     }
   }
 
@@ -490,6 +509,14 @@ function RuleCard({
           )}
           <Button variant="secondary" onClick={() => void runPreview()} disabled={previewBusy}>
             <Eye className="h-4 w-4" /> {previewBusy ? 'Tekshirilmoqda…' : 'Namuna'}
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => void runTestSend()}
+            disabled={testBusy}
+            title="Xabar faqat sizning Telegramingizga keladi (saqlangan rasmlar bilan) — ota-onalarga yuborilmaydi"
+          >
+            <Send className="h-4 w-4" /> {testBusy ? 'Yuborilmoqda…' : 'Menga sinov'}
           </Button>
           <Button onClick={() => void save()} disabled={busy || uploading || !dirty}>
             <Save className="h-4 w-4" /> Saqlash

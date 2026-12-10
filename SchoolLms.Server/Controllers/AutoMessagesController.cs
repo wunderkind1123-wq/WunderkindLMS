@@ -330,19 +330,56 @@ public class AutoMessagesController(
         if (AutoMessageKind.IsEventDriven(key))
         {
             // The payment message has nobody to count in advance: a sample with made-up values.
-            var sample = AutoMessageService.Render(text ?? rule.Text, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["{fish}"] = "Aliyev Ali Valiyevich", ["{ism}"] = "Ali", ["{sinf}"] = "5-A", ["{ota_ona}"] = "Ota-ona",
-                ["{summa}"] = "1 500 000", ["{sana}"] = AppClock.Now.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
-                ["{vaqt}"] = AppClock.Now.ToString("HH:mm", CultureInfo.InvariantCulture), ["{chek}"] = "1024",
-                ["{usul}"] = "Naqd pul", ["{qarzdorlik}"] = "0",
-                // achievements (2026-12-10)
-                ["{fan}"] = "Matematika", ["{sertifikat}"] = "IELTS 7.0", ["{bosqich}"] = "Shahar", ["{orin}"] = "2",
-                ["{olimpiada}"] = "Yosh matematiklar", ["{hafta}"] = "08–13 dekabr 2026",
-            });
+            var sample = AutoMessageService.Render(text ?? rule.Text, MadeUpValues());
             return new AutoMessagePreviewDto(key, AppClock.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), 0, 0, 0, sample, "namuna");
         }
         return await Service.PreviewAsync(rule, text, AppClock.Now, ct);
+    }
+
+    /// <summary>Values for a sample nobody real stands behind (event-driven rules; a rule with no pupil now).</summary>
+    private static Dictionary<string, string> MadeUpValues() => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["{fish}"] = "Aliyev Ali Valiyevich", ["{ism}"] = "Ali", ["{sinf}"] = "5-A", ["{ota_ona}"] = "Ota-ona",
+        ["{summa}"] = "1 500 000", ["{sana}"] = AppClock.Now.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
+        ["{vaqt}"] = AppClock.Now.ToString("HH:mm", CultureInfo.InvariantCulture), ["{chek}"] = "1024",
+        ["{usul}"] = "Naqd pul", ["{qarzdorlik}"] = "0", ["{oy}"] = "Dekabr", ["{oylar}"] = "Noyabr, Dekabr",
+        // achievements (2026-12-10)
+        ["{fan}"] = "Matematika", ["{sertifikat}"] = "IELTS 7.0", ["{bosqich}"] = "Shahar", ["{orin}"] = "2",
+        ["{olimpiada}"] = "Yosh matematiklar", ["{hafta}"] = "08–13 dekabr 2026",
+    };
+
+    /// <summary>
+    /// "Menga sinov yuborish" (client, 2026-12-10): the rule's message as a parent would get it — filled for the
+    /// first pupil the rule would reach now (else made-up values), with its pictures — sent ONLY to the Telegram
+    /// of the person pressing the button (their active or saved account). No parent gets anything; no log row.
+    /// </summary>
+    [HttpPost("{key}/test-send")]
+    public async Task<IActionResult> TestSend(string key, PreviewAutoMessageRequest req, CancellationToken ct)
+    {
+        var rule = await db.AutoMessageRules.AsNoTracking().FirstOrDefaultAsync(r => r.Key == key && !r.IsArchived, ct);
+        if (rule is null) return NotFound(new { message = "Qoida topilmadi" });
+        if (!telegram.IsConfigured) return BadRequest(new { message = "Telegram boti sozlanmagan" });
+        var chats = (await TelegramSavedAccounts.ChatsOfUsersAsync(db, [CurrentUserId()], ct))
+            .SelectMany(kv => kv.Value).Distinct().ToList();
+        if (chats.Count == 0)
+            return BadRequest(new { message = "Telegram akkauntingiz botga ulanmagan — botda /start bosib, hisobingizga kiring" });
+
+        var text = string.IsNullOrWhiteSpace(req.Text) ? null : req.Text.Trim();
+        var sample = AutoMessageKind.IsEventDriven(key) ? null : await Service.PreviewAsync(rule, text, AppClock.Now, ct);
+        var body = sample?.Sample ?? AutoMessageService.Render(text ?? rule.Text, MadeUpValues());
+        var who = sample?.Sample is not null ? sample.SampleFor : "namuna";
+        var html = $"🧪 <i>Sinov — faqat sizga ({TelegramHtml.Escape(who ?? "namuna")})</i>\n\n{body}";
+
+        var urls = AutoMessageKind.IsEventDriven(key) || AutoMessageKind.IsReport(key) ? [] : BroadcastImages.Clean(rule.ImageUrls);
+        var (photos, imageError) = urls.Count > 0 ? await BroadcastImages.LoadAsync(env, urls, ct) : ([], null);
+        if (imageError is not null) return BadRequest(new { message = imageError });
+
+        var sent = 0;
+        foreach (var chat in chats)
+            if (photos.Count > 0 ? await telegram.SendPhotosWithTextAsync(chat, photos, html, ct) : await telegram.SendRichAsync(chat, html, ct))
+                sent++;
+        if (sent == 0) return BadRequest(new { message = "Telegram xabarni qabul qilmadi" });
+        return Ok(new { sent, report = AutoMessageKind.IsReport(key) });
     }
 
     /// <summary>
