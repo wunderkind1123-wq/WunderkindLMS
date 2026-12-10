@@ -1,0 +1,253 @@
+/**
+ * Xabarlar → Namunali o'quvchilar (mijoz, 2026-12-10): "sinf rahbarlari o'quvchilar ro'yxatini menga
+ * berishadi (bir yo'la ko'rib tasdiqlashim uchun) … men ro'yxatni kirgizsam, sen avtomatik ota-onalarga
+ * (tasdig'im bilan) yuborishing kerak."
+ *
+ * Har sinfga bitta o'quvchi tanlanadi (qoralama — o'zgartirsa bo'ladi), har birining Faxriy yorlig'ini
+ * ko'rish mumkin, «Tasdiqlash va yuborish» esa hammasini ota-onalarga yuboradi. Yuborilgan qator qulflanadi.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, Eye, Send } from 'lucide-react'
+import type { Student } from '@/types'
+import { getStudents } from '@/api/services/students'
+import {
+  approveWeeklyBest,
+  getWeeklyBest,
+  setWeeklyBest,
+  weeklyBestYorliqUrl,
+  type WeeklyBestWeek,
+} from '@/api/services/weeklyBest'
+import { apiError } from '@/api/services/blocks'
+import { Button } from '@/components/ui/Button'
+import { Loader } from '@/components/ui/Loader'
+import { Modal } from '@/components/ui/Modal'
+import { cn } from '@/lib/utils'
+
+/** "yyyy-MM-dd" + n kun. */
+function shift(day: string, days: number): string {
+  const d = new Date(`${day}T00:00:00`)
+  d.setDate(d.getDate() + days)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+export function WeeklyBestPanel() {
+  const [week, setWeek] = useState<WeeklyBestWeek | null>(null)
+  const [weekStart, setWeekStart] = useState<string | undefined>(undefined)
+  const [students, setStudents] = useState<Student[]>([])
+  const [busyClass, setBusyClass] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [preview, setPreview] = useState<{ url: string; title: string } | null>(null)
+
+  const load = useCallback(async (w?: string) => {
+    try {
+      const data = await getWeeklyBest(w)
+      setWeek(data)
+      setWeekStart(data.weekStart)
+    } catch (e) {
+      setError(apiError(e, "Ro'yxat yuklanmadi"))
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+    getStudents().then((list) => setStudents(list.filter((s) => !s.isArchived)))
+  }, [load])
+
+  const byClass = useMemo(() => {
+    const map = new Map<string, Student[]>()
+    for (const s of students) {
+      const key = (s.className ?? '').trim().toLowerCase()
+      if (!key) continue
+      map.set(key, [...(map.get(key) ?? []), s])
+    }
+    for (const list of map.values()) list.sort((a, b) => a.fullName.localeCompare(b.fullName))
+    return map
+  }, [students])
+
+  const go = (days: number) => {
+    if (!weekStart) return
+    setConfirming(false)
+    setNotice('')
+    setError('')
+    load(shift(weekStart, days))
+  }
+
+  const choose = async (className: string, studentId: string) => {
+    if (!weekStart) return
+    setBusyClass(className)
+    setError('')
+    setConfirming(false)
+    try {
+      await setWeeklyBest(weekStart, className, studentId || null)
+      await load(weekStart)
+    } catch (e) {
+      setError(apiError(e, 'Saqlanmadi'))
+    } finally {
+      setBusyClass('')
+    }
+  }
+
+  const showYorliq = async (id: string, title: string) => {
+    try {
+      setPreview({ url: await weeklyBestYorliqUrl(id), title })
+    } catch (e) {
+      setError(apiError(e, 'Yorliq ochilmadi'))
+    }
+  }
+
+  const closePreview = () => {
+    if (preview) URL.revokeObjectURL(preview.url)
+    setPreview(null)
+  }
+
+  const approve = async () => {
+    if (!weekStart) return
+    setSending(true)
+    setError('')
+    try {
+      const r = await approveWeeklyBest(weekStart)
+      const parts = [`${r.pupils} o'quvchi`, `${r.sent} ta chatga yuborildi`]
+      if (r.failed) parts.push(`${r.failed} tasiga yetmadi`)
+      if (r.noTelegram) parts.push(`${r.noTelegram} o'quvchining ota-onasi botga ulanmagan`)
+      setNotice(`Tasdiqlandi: ${parts.join(', ')}.`)
+      await load(weekStart)
+    } catch (e) {
+      setError(apiError(e, 'Yuborilmadi'))
+    } finally {
+      setSending(false)
+      setConfirming(false)
+    }
+  }
+
+  if (!week) return error ? <p className="text-sm text-red-600">{error}</p> : <Loader label="Yuklanmoqda..." />
+
+  const drafts = week.rows.filter((r) => r.id && !r.approved)
+  const sentRows = week.rows.filter((r) => r.approved)
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => go(-7)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Oldingi hafta">
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <div className="min-w-[11rem] text-center">
+            <div className="text-sm font-semibold text-slate-800">{week.weekLabel}</div>
+            <div className="text-xs text-slate-400">hafta</div>
+          </div>
+          <button type="button" onClick={() => go(7)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Keyingi hafta">
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="text-sm text-slate-500">
+          Kiritilgan: <b className="text-slate-700">{drafts.length + sentRows.length}</b> / {week.rows.length} sinf
+          {sentRows.length > 0 && <> · yuborilgan: <b className="text-emerald-600">{sentRows.length}</b></>}
+        </div>
+      </div>
+
+      {!week.ruleEnabled && (
+        <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
+          «Haftaning namunali o'quvchisi» xabari o'chiq — ro'yxatni kiritsa bo'ladi, lekin yuborish uchun
+          Avtomatik xabarlar yorlig'ida uni yoqing.
+        </p>
+      )}
+
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-400">
+            <tr>
+              <th className="px-4 py-2.5">Sinf</th>
+              <th className="px-4 py-2.5">Haftaning namunali o'quvchisi</th>
+              <th className="px-4 py-2.5">Holat</th>
+              <th className="px-4 py-2.5 text-right">Yorliq</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {week.rows.map((r) => {
+              const pupils = byClass.get(r.className.trim().toLowerCase()) ?? []
+              return (
+                <tr key={r.className}>
+                  <td className="px-4 py-2.5 font-medium text-slate-700">{r.className}</td>
+                  <td className="px-4 py-2.5">
+                    {r.approved ? (
+                      <span className="text-slate-700">{r.studentName}</span>
+                    ) : (
+                      <select
+                        value={r.studentId ?? ''}
+                        disabled={busyClass === r.className}
+                        onChange={(e) => choose(r.className, e.target.value)}
+                        className="w-full max-w-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 focus:border-brand-400 focus:outline-none"
+                      >
+                        <option value="">— tanlanmagan —</option>
+                        {pupils.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-xs">
+                    {r.approved ? (
+                      <span className={cn('rounded-full px-2 py-0.5 font-medium', r.sent > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700')}>
+                        {r.sent > 0 ? `Yuborildi (${r.sent} chat)` : r.noTelegram ? 'Botga ulanmagan' : 'Yetmadi'}
+                      </span>
+                    ) : r.id ? (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-500">Qoralama</span>
+                    ) : (
+                      <span className="text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    {r.id && (
+                      <button
+                        type="button"
+                        onClick={() => showYorliq(r.id!, `${r.className} — ${r.studentName ?? ''}`)}
+                        className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"
+                      >
+                        <Eye className="h-3.5 w-3.5" /> Ko'rish
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {error && <p className="rounded-xl bg-red-50 px-4 py-2.5 text-sm text-red-600">{error}</p>}
+      {notice && <p className="rounded-xl bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">{notice}</p>}
+
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {confirming ? (
+          <>
+            <span className="text-sm text-slate-600">
+              {drafts.length} o'quvchining ota-onasiga Faxriy yorliq yuboriladi. Ishonchingiz komilmi?
+            </span>
+            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={sending}>
+              Yo'q
+            </Button>
+            <Button onClick={approve} disabled={sending}>
+              {sending ? 'Yuborilmoqda…' : 'Ha, yuborish'}
+            </Button>
+          </>
+        ) : (
+          <Button onClick={() => setConfirming(true)} disabled={drafts.length === 0 || !week.ruleEnabled}>
+            <Send className="h-4 w-4" /> Tasdiqlash va yuborish ({drafts.length})
+          </Button>
+        )}
+      </div>
+
+      {preview && (
+        <Modal open onClose={closePreview} title={preview.title} size="xl">
+          <img src={preview.url} alt="Faxriy yorliq" className="w-full rounded-lg border border-slate-100" />
+        </Modal>
+      )}
+    </div>
+  )
+}

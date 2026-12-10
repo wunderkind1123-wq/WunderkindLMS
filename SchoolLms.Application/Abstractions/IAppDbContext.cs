@@ -280,6 +280,7 @@ public interface IAppDbContext
     /// <summary>Automatic Telegram messages to parents: rules and their log (2026-10-13).</summary>
     DbSet<AutoMessageRule> AutoMessageRules { get; }
     DbSet<AutoMessageLogEntry> AutoMessageLog { get; }
+    DbSet<WeeklyBestPupil> WeeklyBestPupils { get; }
     /// <summary>Pupils' leaderboard: reasons and points added by hand (2026-11-08).</summary>
     DbSet<LeaderboardReason> LeaderboardReasons { get; }
     DbSet<LeaderboardAward> LeaderboardAwards { get; }

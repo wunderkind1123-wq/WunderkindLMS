@@ -129,6 +129,7 @@ internal static class ParityModel
             e.Property(x => x.UsesLevel).HasDefaultValue(false);
             e.Property(x => x.LevelOptions).HasMaxLength(500);
             e.Property(x => x.ExamCredits).HasMaxLength(500);
+            e.Property(x => x.IsOlympiad).HasDefaultValue(false);
             e.Property(x => x.IsActive).HasDefaultValue(true);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
 
@@ -146,6 +147,15 @@ internal static class ParityModel
             e.Property(x => x.Score).HasPrecision(6, 2);
             e.Property(x => x.Level).HasMaxLength(30);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            // olympiad results (2026-12-10)
+            e.Property(x => x.OlympiadStage).HasMaxLength(20);
+            e.Property(x => x.OlympiadName).HasMaxLength(200);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_certificates_olympiad_stage",
+                    "olympiad_stage is null or olympiad_stage in ('tuman','shahar','viloyat','respublika')");
+                t.HasCheckConstraint("ck_certificates_place", "place is null or place between 1 and 100");
+            });
 
             // O'quvchi o'chirilsa hujjatlari ham ketadi (§2.3 dagi `on delete cascade`).
             e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId)

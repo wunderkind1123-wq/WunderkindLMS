@@ -78,6 +78,7 @@ public class CertificateTypesController(AppDbContext db, AuditService audit) : C
             IsScored = p.IsScored,
             IsActive = p.IsActive,
             UsesLevel = p.UsesLevel,
+            IsOlympiad = p.IsOlympiad,
             LevelOptions = levels,
             ExamCredits = credits,
         };
@@ -135,6 +136,7 @@ public class CertificateTypesController(AppDbContext db, AuditService audit) : C
         type.IsScored = p.IsScored;
         type.IsActive = p.IsActive;
         type.UsesLevel = p.UsesLevel;
+        type.IsOlympiad = p.IsOlympiad;
         type.LevelOptions = levels;
         type.ExamCredits = credits;
 
@@ -170,5 +172,5 @@ public class CertificateTypesController(AppDbContext db, AuditService audit) : C
     }
 
     private static CertificateTypeDto ToDto(CertificateType t, int count) =>
-        new(t.Id, t.Name, t.IsScored, t.IsActive, count, t.UsesLevel, CertificateService.LevelOptionsOf(t.LevelOptions), t.ExamCredits);
+        new(t.Id, t.Name, t.IsScored, t.IsActive, count, t.UsesLevel, CertificateService.LevelOptionsOf(t.LevelOptions), t.ExamCredits, t.IsOlympiad);
 }

@@ -86,6 +86,17 @@ public sealed partial class AutoMessageService(
             "📊 **Haftalik hisobot**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) ning {hafta} kunlaridagi o'qishi bo'yicha haftalik hisobot ilova qilindi: baholar, davomat va intizom.\n\nHurmat bilan, maktab o'quv bo'limi.",
         [AutoMessageKind.MonthlyReport] =
             "📊 **Oylik hisobot**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) ning {oy} oyidagi o'qishi bo'yicha oylik hisobot ilova qilindi: baholar, haftalar kesimidagi dinamika, davomat va intizom.\n\nHurmat bilan, maktab o'quv bo'limi.",
+        // The management-approved texts (test send 2026-12-03, approved 2026-12-10).
+        [AutoMessageKind.PaidOnTime] =
+            "**O'z vaqtida qilingan to'lov uchun rahmat!**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) uchun {oy} oyi to'lovi o'z vaqtida amalga oshirildi.\nSizning mas'uliyatingiz {ism}ning sifatli ta'lim olishiga katta hissa qo'shadi.\nIshonchingiz va hamkorligingiz uchun chin dildan minnatdormiz!\n\nHurmat bilan, Wunderkind maktabi Moliya bo'limi.",
+        [AutoMessageKind.Certificate] =
+            "**Yangi yutuq: sertifikat!**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) **{fan}** fanidan **{sertifikat}** sertifikatini qo'lga kiritdi!\nBu — uning mehnati va qat'iyatining natijasi.\nBu yutuqda sizning qo'llab-quvvatlashingiz ham katta o'rin tutadi — rahmat!\nFarzandingiz bilan faxrlanamiz!\n\nHurmat bilan, Wunderkind maktabi jamoasi.",
+        [AutoMessageKind.OlympiadStage] =
+            "**Olimpiada g'olibi!**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) **{bosqich}** bosqichida o'tkazilgan **{fan}** fan olimpiadasida **{orin}-o'rinni** egalladi!\nBu — farzandingiz, ustozi va sizning birgalikdagi mehnatingiz samarasi. Farzandingiz bilan faxrlanamiz!\nKeyingi bosqichda ham omad tilaymiz!\n\nHurmat bilan, Wunderkind maktabi jamoasi.",
+        [AutoMessageKind.OlympiadOther] =
+            "**Olimpiada g'olibi!**\n\nHurmatli ota-ona, farzandingiz {ism} **{fan}** fanidan «**{olimpiada}**» olimpiadasida **{orin}-o'rinni** egalladi!\nBu — farzandingiz, ustozi va sizning birgalikdagi mehnatingiz samarasi.\nFarzandingiz bilan faxrlanamiz!\n\nHurmat bilan, Wunderkind maktabi jamoasi.",
+        [AutoMessageKind.WeeklyBest] =
+            "**Tabriklaymiz — farzandingiz haftaning eng namunali o'quvchisi!**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) namunali xulq-atvori, darslardagi faol ishtiroki, bilimga intilishi va intizomi uchun yakunlangan haftada «**Haftaning eng namunali o'quvchisi**» deb e'tirof etildi va Faxriy yorliq bilan taqdirlandi!\nFarzandingizni uyda ham albatta maqtab qo'ying — bu uning uchun eng katta mukofot!\nBu yutuqda sizning qo'llab-quvvatlashingiz ham katta o'rin tutadi — rahmat!\nFarzandingiz bilan faxrlanamiz!\n\nHurmat bilan, Wunderkind maktabi jamoasi.",
     };
 
     /// <summary>
@@ -141,6 +152,29 @@ public sealed partial class AutoMessageService(
         AutoMessageKind.MonthlyReport =>
         [
             .. Common, new("{oy}", "Hisobot oyi (Oktabr)", "Oy"), SendDay, SendClock,
+        ],
+        AutoMessageKind.PaidOnTime =>
+        [
+            .. Common, new("{oy}", "To'langan oy (Dekabr)", "Oy"), SendDay, SendClock,
+        ],
+        AutoMessageKind.Certificate =>
+        [
+            .. Common, new("{fan}", "Fan (Ingliz tili)", "Fan"),
+            new("{sertifikat}", "Sertifikat turi va natijasi (IELTS 7.0)", "Sertifikat"), SendDay,
+        ],
+        AutoMessageKind.OlympiadStage =>
+        [
+            .. Common, new("{bosqich}", "Bosqich (Tuman, Shahar, Viloyat, Respublika)", "Bosqich"),
+            new("{fan}", "Fan (Matematika)", "Fan"), new("{orin}", "Egallagan o'rni (2)", "O'rin"), SendDay,
+        ],
+        AutoMessageKind.OlympiadOther =>
+        [
+            .. Common, new("{olimpiada}", "Olimpiada nomi (Yosh fiziklar)", "Olimpiada"),
+            new("{fan}", "Fan (Fizika)", "Fan"), new("{orin}", "Egallagan o'rni (1)", "O'rin"), SendDay,
+        ],
+        AutoMessageKind.WeeklyBest =>
+        [
+            .. Common, new("{hafta}", "Hafta (08–13 dekabr 2026)", "Hafta"), SendDay,
         ],
         // Templates staff create (2026-10-26) also take the announcement's money and phone tokens.
         _ when AutoMessageKind.IsCustom(key) =>
@@ -723,6 +757,7 @@ public sealed partial class AutoMessageService(
             AutoMessageKind.Birthday => new Source(await BirthdayItemsAsync(DayOf(period), ct)),
             AutoMessageKind.Invoice => await InvoiceItemsAsync(MonthOf(period), ct) is { } invoices ? new Source(invoices) : null,
             AutoMessageKind.Debt => new Source(await DebtItemsAsync(rule.MinAmount, ct)),
+            AutoMessageKind.PaidOnTime => new Source(await PaidOnTimeItemsAsync(MonthOf(period), ct)),
             AutoMessageKind.WeeklyReport => new Source(await WeeklyReportItemsAsync(DayOf(period), ct)),
             AutoMessageKind.MonthlyReport => new Source(await MonthlyReportItemsAsync(period, ct)),
             var key when AutoMessageKind.IsCustom(key) => new Source(await AudienceItemsAsync(rule, ct)),
@@ -906,6 +941,51 @@ public sealed partial class AutoMessageService(
             ["{oylar}"] = string.Join(", ", months.GetValueOrDefault(d.StudentId, [])
                 .OrderBy(m => m.Month).Select(m => MonthNames[m.Month.Month - 1])),
         })))];
+    }
+
+    /// <summary>
+    /// "O'z vaqtida to'lov" (2026-12-10): pupils whose every bill of <paramref name="month"/> (not void, something
+    /// to pay) is paid in full, with the last payment that went into them received by the bill's due day
+    /// (<c>invoices.due_on</c> — the billing setting's 10th), and who owe nothing overdue ("Qarzdorlar" report).
+    /// A paid-in-advance month counts — its money came before the due day. Payments that were cancelled
+    /// (and their cancellations) do not count.
+    /// </summary>
+    private async Task<List<Item>> PaidOnTimeItemsAsync(DateOnly month, CancellationToken ct)
+    {
+        var bills = await (from i in db.Invoices.AsNoTracking()
+                           join s in db.Students.AsNoTracking() on i.StudentId equals s.Id
+                           where i.PeriodMonth == month && i.Status != InvoiceStatus.Void && !s.IsArchived
+                                 && i.Amount - i.Discount > 0m
+                           select new { i.Id, i.StudentId, i.Status, i.DueOn }).ToListAsync(ct);
+        var paidIds = bills.GroupBy(b => b.StudentId)
+            .Where(g => g.All(b => b.Status == InvoiceStatus.Paid))
+            .Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        if (paidIds.Count == 0) return [];
+        var billIds = bills.Where(b => paidIds.Contains(b.StudentId)).Select(b => b.Id).ToList();
+
+        var reversed = db.Payments.AsNoTracking().Where(p => p.ReversalOf != null).Select(p => p.ReversalOf!.Value);
+        var moneyIn = await (from a in db.PaymentAllocations.AsNoTracking()
+                             join p in db.Payments.AsNoTracking() on a.PaymentId equals p.Id
+                             where billIds.Contains(a.InvoiceId) && a.Kind == PaymentAllocationKind.Normal
+                                   && p.ReversalOf == null && !reversed.Contains(p.Id)
+                             select new { a.InvoiceId, p.ReceivedAt }).ToListAsync(ct);
+        var lastIn = moneyIn.GroupBy(m => m.InvoiceId)
+            .ToDictionary(g => g.Key, g => DateOnly.FromDateTime(AppClock.ToLocal(g.Max(m => m.ReceivedAt))));
+
+        var onTime = bills.Where(b => paidIds.Contains(b.StudentId)).GroupBy(b => b.StudentId)
+            // a bill paid without money of its own (a full discount turned it "paid") has no date — it is on time
+            .Where(g => g.All(b => !lastIn.TryGetValue(b.Id, out var day) || day <= b.DueOn))
+            .Select(g => g.Key).ToList();
+        if (onTime.Count == 0) return [];
+
+        var overdue = (await new FinanceReportQueries(db).DebtorsAsync(
+                new DebtorReportQuery(MinDebt: 0.01m, OnlyOverdue: true, IncludeArchived: false, StudentIds: onTime), ct))
+            .Select(d => d.StudentId).ToHashSet(StringComparer.Ordinal);
+        var ids = await db.Students.AsNoTracking().Where(s => onTime.Contains(s.Id) && !overdue.Contains(s.Id))
+            .OrderBy(s => s.ClassName).ThenBy(s => s.FullName).Select(s => s.Id).ToListAsync(ct);
+        var names = await NamesAsync(ids, ct);
+        var monthName = MonthNames[month.Month - 1];
+        return [.. ids.Select(id => new Item(id, Values(names, id, new() { ["{oy}"] = monthName })))];
     }
 
     /// <summary>

@@ -1,0 +1,56 @@
+import { api } from '../client'
+
+/**
+ * «Haftaning eng namunali o'quvchisi» (mijoz, 2026-12-10) — har sinfdan bitta o'quvchi, Faxriy yorliq
+ * ko'rinishi va «Tasdiqlash va yuborish». Server: WeeklyBestController.
+ */
+
+export interface WeeklyBestRow {
+  /** null — bu sinfga hali o'quvchi kiritilmagan. */
+  id: string | null
+  className: string
+  studentId: string | null
+  studentName: string | null
+  /** Tasdiqlangan = yuborilgan; endi o'zgartirib bo'lmaydi. */
+  approved: boolean
+  approvedAt: string | null
+  sent: number
+  failed: number
+  noTelegram: number
+}
+
+export interface WeeklyBestWeek {
+  /** Haftaning dushanbasi, "yyyy-MM-dd". */
+  weekStart: string
+  weekLabel: string
+  /** Avto-xabarlardagi «Haftaning namunali o'quvchisi» qoidasi yoqilganmi. */
+  ruleEnabled: boolean
+  rows: WeeklyBestRow[]
+}
+
+export interface WeeklyBestApproveResult {
+  pupils: number
+  sent: number
+  failed: number
+  noTelegram: number
+}
+
+export async function getWeeklyBest(week?: string): Promise<WeeklyBestWeek> {
+  const { data } = await api.get<WeeklyBestWeek>('/admin/weekly-best', { params: week ? { week } : {} })
+  return data
+}
+
+export async function setWeeklyBest(week: string, className: string, studentId: string | null): Promise<void> {
+  await api.put('/admin/weekly-best', { week, className, studentId })
+}
+
+/** Yorliq rasmi (PNG) — brauzerda ko'rsatish uchun object URL. */
+export async function weeklyBestYorliqUrl(id: string): Promise<string> {
+  const { data } = await api.get<Blob>(`/admin/weekly-best/${id}/yorliq`, { responseType: 'blob' })
+  return URL.createObjectURL(data)
+}
+
+export async function approveWeeklyBest(week: string): Promise<WeeklyBestApproveResult> {
+  const { data } = await api.post<WeeklyBestApproveResult>('/admin/weekly-best/approve', { week })
+  return data
+}

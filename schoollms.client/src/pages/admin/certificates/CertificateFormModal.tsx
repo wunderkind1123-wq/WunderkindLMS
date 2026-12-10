@@ -5,8 +5,11 @@ import {
   createCertificate,
   updateCertificate,
   certificateError,
+  notifyCertificateParents,
+  OLYMPIAD_STAGES,
   type Certificate,
   type CertificateType,
+  type OlympiadStage,
 } from '@/api/services/certificates'
 import { uploadAdminFile } from '@/api/services/students'
 import { Modal } from '@/components/ui/Modal'
@@ -72,6 +75,13 @@ export function CertificateFormModal({
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // Olimpiada va ota-onaga xabar (2026-12-10)
+  const [stage, setStage] = useState<OlympiadStage | ''>(editing?.olympiadStage ?? '')
+  const [place, setPlace] = useState(editing?.place != null ? String(editing.place) : '')
+  const [olympiadName, setOlympiadName] = useState(editing?.olympiadName ?? '')
+  const [notify, setNotify] = useState(false)
+  /** Saqlangan + xabar yuborilgan: natija ko'rsatiladi, «Yopish» ro'yxatni yangilaydi. */
+  const [done, setDone] = useState<{ saved: Certificate; message: string; ok: boolean } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   /**
@@ -91,6 +101,14 @@ export function CertificateFormModal({
   const scored = selectedType?.isScored ?? false
   const leveled = selectedType?.usesLevel ?? false
   const levelOptions = selectedType?.levelOptions ?? []
+  const olympiad = selectedType?.isOlympiad ?? false
+  // Xabarda «… fanidan» yoziladi, olimpiadada o'rin ham kerak — server ham tekshiradi.
+  const notifyBlocker =
+    subjectIds.length === 0
+      ? 'Xabar uchun fanni tanlang'
+      : olympiad && !place.trim()
+        ? "Xabar uchun o'rinni kiriting"
+        : ''
 
   const visibleStudents = useMemo(() => {
     const q = studentSearch.trim().toLowerCase()
@@ -143,16 +161,51 @@ export function CertificateFormModal({
         expiresOn: expiresOn || null,
         fileUrl: fileUrl || null,
         comment: comment.trim() || null,
+        olympiadStage: olympiad && stage ? stage : null,
+        place: olympiad && place.trim() ? Number(place) : null,
+        olympiadName: olympiad && !stage && olympiadName.trim() ? olympiadName.trim() : null,
       }
       const saved = editing
         ? await updateCertificate(editing.id, payload)
         : await createCertificate(payload)
-      onSaved(saved)
+      if (!notify) {
+        onSaved(saved)
+        return
+      }
+      try {
+        const r = await notifyCertificateParents(saved.id)
+        const parts = [`${r.sent} ta chatga yuborildi`]
+        if (r.failed) parts.push(`${r.failed} tasiga yetmadi`)
+        if (r.noTelegram) parts.push("ota-onasi botga ulanmagan")
+        setDone({ saved, ok: r.sent > 0, message: `Sertifikat saqlandi. Ota-onaga xabar: ${parts.join(', ')}.` })
+      } catch (err) {
+        setDone({ saved, ok: false, message: `Sertifikat saqlandi, lekin xabar yuborilmadi: ${certificateError(err)}` })
+      }
     } catch (err) {
       setError(certificateError(err))
     } finally {
       setSaving(false)
     }
+  }
+
+  if (done) {
+    return (
+      <Modal
+        open
+        onClose={() => onSaved(done.saved)}
+        title="Sertifikat saqlandi"
+        footer={<Button onClick={() => onSaved(done.saved)}>Yopish</Button>}
+      >
+        <p
+          className={cn(
+            'rounded-lg px-3 py-2 text-sm',
+            done.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
+          )}
+        >
+          {done.message}
+        </p>
+      </Modal>
+    )
   }
 
   return (
@@ -169,9 +222,11 @@ export function CertificateFormModal({
           <Button
             type="submit"
             form="certificate-form"
-            disabled={saving || uploading || !studentId || !typeId || !issuedOn}
+            disabled={
+              saving || uploading || !studentId || !typeId || !issuedOn || (notify && !!notifyBlocker)
+            }
           >
-            Saqlash
+            {notify ? 'Saqlash va yuborish' : 'Saqlash'}
           </Button>
         </>
       }
@@ -247,7 +302,43 @@ export function CertificateFormModal({
                   onChange={(e) => setLevel(e.target.value)}
                 />
               ))}
-            {!scored && !leveled && (
+            {olympiad && (
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  label="O'rin"
+                  type="number"
+                  min="1"
+                  max="100"
+                  placeholder="1"
+                  value={place}
+                  onChange={(e) => setPlace(e.target.value)}
+                />
+                <Select
+                  label="Bosqich"
+                  value={stage}
+                  onChange={(e) => setStage(e.target.value as OlympiadStage | '')}
+                >
+                  <option value="">— bosqichsiz —</option>
+                  {OLYMPIAD_STAGES.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </Select>
+                {!stage && (
+                  <div className="col-span-2">
+                    <Input
+                      label="Olimpiada nomi"
+                      maxLength={200}
+                      placeholder={`masalan: Yosh fiziklar (bo'sh — «${selectedType?.name ?? ''}»)`}
+                      value={olympiadName}
+                      onChange={(e) => setOlympiadName(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+            {!scored && !leveled && !olympiad && (
               <p className="pt-1 text-xs text-slate-400">
                 Ball yoki daraja faqat shunday deb belgilangan turlarda kiritiladi.
               </p>
@@ -369,6 +460,25 @@ export function CertificateFormModal({
           value={comment}
           onChange={(e) => setComment(e.target.value)}
         />
+
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={notify}
+            onChange={(e) => setNotify(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-brand-600"
+          />
+          <span className="text-sm">
+            <span className="font-medium text-slate-700">Ota-onaga xabar yuborish</span>
+            <span className="mt-0.5 block text-slate-400">
+              Saqlangach, Telegram orqali {olympiad ? "«Olimpiada g'olibi»" : '«Yangi yutuq: sertifikat»'} xabari
+              {fileUrl ? ' sertifikat fayli bilan' : ''} ketadi. Matnni Xabarlar → Avto-xabarlar bo'limida
+              tahrirlash mumkin.
+              {editing?.parentsNotifiedAt && <> Avval yuborilgan: {editing.parentsNotifiedAt}.</>}
+            </span>
+            {notify && notifyBlocker && <span className="mt-1 block text-amber-600">{notifyBlocker}</span>}
+          </span>
+        </label>
 
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
       </form>

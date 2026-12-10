@@ -392,6 +392,9 @@ builder.Services.AddScoped<SchoolLms.Application.Billing.IReceiptService,
 builder.Services.AddHostedService<SchoolLms.Application.Billing.BillingAccrualService>();
 // Automatic Telegram messages to parents — every rule ships switched off (auto-messages.md, 2026-10-13).
 builder.Services.AddHostedService<SchoolLms.Application.Services.AutoMessageScheduler>();
+// Certificate / olympiad / weekly best pupil messages, sent by a person's action (2026-12-10).
+builder.Services.AddScoped<SchoolLms.Application.Services.AchievementMessenger>();
+builder.Services.AddScoped<SchoolLms.Application.Services.WeeklyBestService>();
 // Attendance red list: scans at 13:00 and 18:00 on school days, notices to teachers (attendance-red-list.md).
 builder.Services.AddHostedService<SchoolLms.Application.Services.AttendanceRedListScheduler>();
 // Kunlik hisobot: 17:00 da `dailyReport` kaliti bor hisoblarga Telegram'da PDF (2026-11-16).

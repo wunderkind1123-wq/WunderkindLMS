@@ -36,6 +36,7 @@ export function CertificateTypesPage() {
   const [levelOptions, setLevelOptions] = useState('')
   const [examCredits, setExamCredits] = useState('')
   const [isActive, setIsActive] = useState(true)
+  const [isOlympiad, setIsOlympiad] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -53,6 +54,7 @@ export function CertificateTypesPage() {
     setLevelOptions('')
     setExamCredits('')
     setIsActive(true)
+    setIsOlympiad(false)
     setError('')
     setOpen(true)
   }
@@ -65,6 +67,7 @@ export function CertificateTypesPage() {
     setLevelOptions(t.levelOptions.join(', '))
     setExamCredits(t.examCredits ?? '')
     setIsActive(t.isActive)
+    setIsOlympiad(!!t.isOlympiad)
     setError('')
     setOpen(true)
   }
@@ -82,6 +85,7 @@ export function CertificateTypesPage() {
         usesLevel,
         levelOptions: usesLevel && levelOptions.trim() ? levelOptions.trim() : null,
         examCredits: (isScored || usesLevel) && examCredits.trim() ? examCredits.trim() : null,
+        isOlympiad,
       }
       if (editing) {
         const saved = await updateCertificateType(editing.id, payload)
@@ -163,8 +167,13 @@ export function CertificateTypesPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3">
-                      {t.isScored || t.usesLevel ? (
+                      {t.isScored || t.usesLevel || t.isOlympiad ? (
                         <div className="flex flex-wrap items-center gap-1">
+                          {t.isOlympiad && (
+                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+                              Olimpiada
+                            </span>
+                          )}
                           {t.isScored && (
                             <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
                               Ball
@@ -282,6 +291,22 @@ export function CertificateTypesPage() {
                 {!!editing && editing.certificateCount > 0 && (
                   <> Bu turda hujjatlar bor — belgini endi o'zgartirib bo'lmaydi.</>
                 )}
+              </span>
+            </span>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={isOlympiad}
+              onChange={(e) => setIsOlympiad(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-brand-600"
+            />
+            <span className="text-sm">
+              <span className="font-medium text-slate-700">Olimpiada turi</span>
+              <span className="mt-0.5 block text-slate-400">
+                Sertifikatda o'rin va bosqich (tuman, shahar…) yoki olimpiada nomi so'raladi; ota-onaga
+                «Olimpiada g'olibi» xabari ketadi.
               </span>
             </span>
           </label>

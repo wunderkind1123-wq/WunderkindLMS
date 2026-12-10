@@ -136,11 +136,40 @@ public static class AutoMessageKind
     /// </summary>
     public const string MonthlyReport = "monthly_report";
 
+    /// <summary>
+    /// "O'z vaqtida qilingan to'lov uchun rahmat" (client, 2026-12-10): on its day of the month (default the
+    /// 11th), to the parents of pupils whose bill for this month was paid in full by its due day
+    /// (<c>invoices.due_on</c>, the 10th) and who owe nothing overdue.
+    /// </summary>
+    public const string PaidOnTime = "paid_on_time";
+
+    /// <summary>
+    /// A certificate entered for a pupil (Sertifikatlar) with "Ota-onaga xabar yuborish" ticked (2026-12-10).
+    /// Event-driven — sent by the certificate screen, never by the scheduler.
+    /// </summary>
+    public const string Certificate = "certificate";
+
+    /// <summary>An olympiad result with a stage (tuman / shahar / viloyat / respublika) — event-driven.</summary>
+    public const string OlympiadStage = "olympiad_stage";
+
+    /// <summary>A named olympiad without a stage («Yosh fiziklar») — event-driven.</summary>
+    public const string OlympiadOther = "olympiad_other";
+
+    /// <summary>
+    /// "Haftaning eng namunali o'quvchisi" with the Faxriy yorliq (2026-12-10): sent when staff approve the
+    /// week's list (Xabarlar → Namunali o'quvchilar) — event-driven, never by the scheduler.
+    /// </summary>
+    public const string WeeklyBest = "weekly_best";
+
     /// <summary>A rule whose message is a pupil's report PDF (weekly or monthly).</summary>
     public static bool IsReport(string key) => key is WeeklyReport or MonthlyReport;
 
     /// <summary>The built-in rules, in the screen's order.</summary>
-    public static readonly IReadOnlyList<string> All = [Absence, WeeklyReport, MonthlyReport, Invoice, Debt, Birthday, Payment];
+    public static readonly IReadOnlyList<string> All =
+    [
+        Absence, WeeklyReport, MonthlyReport, Invoice, Debt, PaidOnTime, Birthday, Payment,
+        Certificate, OlympiadStage, OlympiadOther, WeeklyBest,
+    ];
 
     /// <summary>Key prefix of a template staff created (2026-10-26): "c_" and 8 hex digits.</summary>
     public const string CustomPrefix = "c_";
@@ -148,7 +177,7 @@ public static class AutoMessageKind
     public static bool IsCustom(string key) => key.StartsWith(CustomPrefix, StringComparison.Ordinal);
 
     /// <summary>Monthly rules run on <see cref="AutoMessageRule.DayOfMonth"/>; the others every day.</summary>
-    public static bool IsMonthly(string key) => key is Invoice or Debt or MonthlyReport;
+    public static bool IsMonthly(string key) => key is Invoice or Debt or MonthlyReport or PaidOnTime;
 
     /// <summary>Like <see cref="IsMonthly(string)"/>, and a template whose schedule is monthly.</summary>
     public static bool IsMonthly(AutoMessageRule rule) =>
@@ -174,7 +203,15 @@ public static class AutoMessageKind
 
     /// <summary>Sent when something happens (a payment), never by the scheduler.</summary>
     /// <remarks>Compared as text on purpose: <c>key is Payment</c> would bind to the <see cref="Domain.Payment"/> type.</remarks>
-    public static bool IsEventDriven(string key) => string.Equals(key, Payment, StringComparison.Ordinal);
+    public static bool IsEventDriven(string key) =>
+        string.Equals(key, Payment, StringComparison.Ordinal) || IsAchievement(key);
+
+    /// <summary>
+    /// Event-driven rules sent by a person's action on one pupil (2026-12-10): certificate, olympiads and
+    /// the weekly best pupil. Their text is edited on the Avto-xabarlar screen; switching one off stops
+    /// that kind of message (the screen that sends it says so).
+    /// </summary>
+    public static bool IsAchievement(string key) => key is Certificate or OlympiadStage or OlympiadOther or WeeklyBest;
 }
 
 /// <summary>When a template staff created goes (<see cref="AutoMessageRule.Schedule"/>).</summary>
@@ -340,4 +377,38 @@ public class AutoMessageLogEntry
 
     /// <summary>When the row was meant to go (the run's planned time).</summary>
     public DateTimeOffset? PlannedAt { get; set; }
+}
+
+/// <summary>
+/// "Haftaning eng namunali o'quvchisi" (client, 2026-12-10): one pupil per class per week. Class teachers give
+/// the names to the deputy, who enters the week's list, looks at every yorliq and approves — the approval sends
+/// each pupil's parents the Faxriy yorliq with <see cref="AutoMessageKind.WeeklyBest"/>'s text.
+/// </summary>
+public class WeeklyBestPupil
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>The week's Monday.</summary>
+    public DateOnly WeekStart { get; set; }
+
+    /// <summary>The class's name as the pupil had it when entered ("7-B"); one row per class and week.</summary>
+    public string ClassName { get; set; } = string.Empty;
+
+    public string StudentId { get; set; } = string.Empty;
+
+    /// <summary>users.id of who entered it.</summary>
+    public string CreatedBy { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>users.id of who approved (and so sent) it; null — still a draft, editable.</summary>
+    public string? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+
+    /// <summary>The date printed after "SANA:" — the approval day.</summary>
+    public DateOnly? YorliqDate { get; set; }
+
+    /// <summary>Chats the yorliq reached / did not / the pupil has no parent in the bot (1).</summary>
+    public int Sent { get; set; }
+    public int Failed { get; set; }
+    public int NoTelegram { get; set; }
 }

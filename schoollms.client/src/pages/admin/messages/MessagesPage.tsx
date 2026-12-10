@@ -11,17 +11,19 @@ import { Loader } from '@/components/ui/Loader'
 import { cn } from '@/lib/utils'
 import { BroadcastPanel } from './BroadcastPanel'
 import { AutoMessagesPanel } from './AutoMessagesPanel'
+import { WeeklyBestPanel } from './WeeklyBestPanel'
 
 const TABS = [
   { key: 'broadcast', label: "E'lonlar" },
   { key: 'auto', label: 'Avtomatik xabarlar' },
+  { key: 'best', label: "Namunali o'quvchilar" },
 ] as const
 
 export function MessagesPage() {
   const [classes, setClasses] = useState<MessageClass[]>([])
   const [loading, setLoading] = useState(true)
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'auto' ? 'auto' : 'broadcast'
+  const tab = params.get('tab') === 'auto' ? 'auto' : params.get('tab') === 'best' ? 'best' : 'broadcast'
 
   useEffect(() => {
     getMessageClasses()
@@ -54,6 +56,8 @@ export function MessagesPage() {
       </div>
       {tab === 'auto' ? (
         <AutoMessagesPanel />
+      ) : tab === 'best' ? (
+        <WeeklyBestPanel />
       ) : loading ? (
         <Loader label="Yuklanmoqda..." />
       ) : (

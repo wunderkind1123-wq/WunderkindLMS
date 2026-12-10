@@ -1267,7 +1267,7 @@ namespace SchoolLms.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_auto_message_rules_day", "day_of_month between 1 and 28");
 
-                            t.HasCheckConstraint("ck_auto_message_rules_key", "key in ('absence','invoice','debt','birthday','payment','weekly_report','monthly_report') or key ~ '^c_[0-9a-f]{8}$'");
+                            t.HasCheckConstraint("ck_auto_message_rules_key", "key in ('absence','invoice','debt','birthday','payment','weekly_report','monthly_report','paid_on_time','certificate','olympiad_stage','olympiad_other','weekly_best') or key ~ '^c_[0-9a-f]{8}$'");
 
                             t.HasCheckConstraint("ck_auto_message_rules_min", "min_amount >= 0");
 
@@ -2569,6 +2569,24 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("number");
 
+                    b.Property<string>("OlympiadName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("olympiad_name");
+
+                    b.Property<string>("OlympiadStage")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("olympiad_stage");
+
+                    b.Property<DateTimeOffset?>("ParentsNotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("parents_notified_at");
+
+                    b.Property<int?>("Place")
+                        .HasColumnType("integer")
+                        .HasColumnName("place");
+
                     b.Property<decimal?>("Score")
                         .HasPrecision(6, 2)
                         .HasColumnType("numeric(6,2)")
@@ -2612,7 +2630,11 @@ namespace SchoolLms.Infrastructure.Migrations
 
                     b.ToTable("certificates", null, t =>
                         {
+                            t.HasCheckConstraint("ck_certificates_olympiad_stage", "olympiad_stage is null or olympiad_stage in ('tuman','shahar','viloyat','respublika')");
+
                             t.HasCheckConstraint("ck_certificates_period", "expires_on is null or expires_on >= issued_on");
+
+                            t.HasCheckConstraint("ck_certificates_place", "place is null or place between 1 and 100");
 
                             t.HasCheckConstraint("ck_certificates_score", "score is null or score >= 0");
                         });
@@ -2660,6 +2682,12 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true)
                         .HasColumnName("is_active");
+
+                    b.Property<bool>("IsOlympiad")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_olympiad");
 
                     b.Property<bool>("IsScored")
                         .ValueGeneratedOnAdd()
@@ -13478,6 +13506,76 @@ namespace SchoolLms.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SchoolLms.Domain.WeeklyBestPupil", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("approved_by");
+
+                    b.Property<string>("ClassName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("class_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("Failed")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed");
+
+                    b.Property<int>("NoTelegram")
+                        .HasColumnType("integer")
+                        .HasColumnName("no_telegram");
+
+                    b.Property<int>("Sent")
+                        .HasColumnType("integer")
+                        .HasColumnName("sent");
+
+                    b.Property<string>("StudentId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("date")
+                        .HasColumnName("week_start");
+
+                    b.Property<DateOnly?>("YorliqDate")
+                        .HasColumnType("date")
+                        .HasColumnName("yorliq_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_weekly_best_pupils");
+
+                    b.HasIndex("StudentId")
+                        .HasDatabaseName("ix_weekly_best_pupils_student_id");
+
+                    b.HasIndex("WeekStart", "ClassName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_weekly_best_pupils_week_start_class_name");
+
+                    b.ToTable("weekly_best_pupils", (string)null);
+                });
+
             modelBuilder.Entity("SchoolLms.Domain.WikiPage", b =>
                 {
                     b.Property<string>("Id")
@@ -15713,6 +15811,16 @@ namespace SchoolLms.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_table_settings_users_user_id");
+                });
+
+            modelBuilder.Entity("SchoolLms.Domain.WeeklyBestPupil", b =>
+                {
+                    b.HasOne("SchoolLms.Domain.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_weekly_best_pupils_students_student_id");
                 });
 
             modelBuilder.Entity("SchoolLms.Domain.Assignment", b =>

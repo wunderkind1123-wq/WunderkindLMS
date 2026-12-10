@@ -223,6 +223,41 @@ public class CertificatesController(AppDbContext db, AuditService audit) : Contr
         return await ReadBackAsync(row.Id, ct);
     }
 
+    /// <summary>
+    /// "Ota-onaga xabar yuborish" (client, 2026-12-10): the approved certificate / olympiad message to the
+    /// pupil's parents, with the certificate's file (a picture as a photo, a PDF as a document).
+    /// </summary>
+    [HttpPost("{id:guid}/notify-parents")]
+    public async Task<ActionResult<CertificateNotifyDto>> NotifyParents(
+        Guid id, [FromServices] AchievementMessenger messenger, [FromServices] IWebHostEnvironment env,
+        CancellationToken ct = default)
+    {
+        var row = await db.Certificates.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (row is null) return NotFound(new { message = "Sertifikat topilmadi" });
+        var type = await db.CertificateTypes.AsNoTracking().FirstAsync(t => t.Id == row.TypeId, ct);
+        var subjects = await (from cs in db.CertificateSubjects.AsNoTracking()
+                              join s in db.Subjects.AsNoTracking() on cs.SubjectId equals s.Id
+                              where cs.CertificateId == id
+                              select s.Name).ToListAsync(ct);
+        if (subjects.Count == 0 && row.SubjectId is { } sid)
+            subjects = await db.Subjects.AsNoTracking().Where(s => s.Id == sid).Select(s => s.Name).ToListAsync(ct);
+
+        var (rule, values, error) = CertificateMessage.Build(type, row, subjects);
+        if (error is not null) return BadRequest(new { message = error });
+
+        var file = await AchievementMessenger.LoadUploadAsync(env, row.FileUrl, ct);
+        var r = await messenger.SendAsync(rule, row.StudentId, values, file, row.Id.ToString(), Uid, ct);
+        if (r.Error is not null) return BadRequest(new { message = r.Error });
+        if (r.Sent > 0)
+        {
+            row.ParentsNotifiedAt = AppClock.NowInstant;
+            audit.Record(CertificateService.AuditEntity, row.Id.ToString(), "notify",
+                await SummaryAsync(row, "ota-onaga yuborildi", ct), studentId: row.StudentId);
+            await db.SaveChangesAsync(ct);
+        }
+        return new CertificateNotifyDto(r.Sent, r.Failed, r.NoTelegram, null);
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct = default)
     {

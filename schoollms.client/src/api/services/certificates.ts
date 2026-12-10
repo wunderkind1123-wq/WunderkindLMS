@@ -23,6 +23,8 @@ export interface CertificateType {
   levelOptions: string[]
   /** Blok test krediti: "A+=100; A=93.3" (daraja yoki eng kam ball → blok foizi). null — yo'q. */
   examCredits?: string | null
+  /** Olimpiada turi (2026-12-10): o'rin + bosqich/nom, ota-onaga «Olimpiada g'olibi» xabari. */
+  isOlympiad?: boolean
 }
 
 export interface CertificateTypePayload {
@@ -34,6 +36,7 @@ export interface CertificateTypePayload {
   levelOptions: string | null
   /** Blok test krediti — "daraja=foiz" juftlari, nuqta-vergul bilan. Bo'sh — kredit yo'q. */
   examCredits: string | null
+  isOlympiad: boolean
 }
 
 /** Bitta sertifikat — ro'yxat qatori (nomlari bilan). */
@@ -70,6 +73,35 @@ export interface Certificate {
   blockRole?: BlockRole | null
   /** 11 — 1-/2-fan sertifikati majburiy blokni ham qoplaydi (blockPoints ichida). */
   blockMandatoryPoints?: number | null
+  /** Olimpiada (2026-12-10). */
+  typeIsOlympiad?: boolean
+  olympiadStage?: OlympiadStage | null
+  place?: number | null
+  olympiadName?: string | null
+  /** Ota-onaga oxirgi marta xabar yuborilgan vaqt ("dd.MM.yyyy HH:mm"). */
+  parentsNotifiedAt?: string | null
+}
+
+export type OlympiadStage = 'tuman' | 'shahar' | 'viloyat' | 'respublika'
+
+export const OLYMPIAD_STAGES: { value: OlympiadStage; label: string }[] = [
+  { value: 'tuman', label: 'Tuman' },
+  { value: 'shahar', label: 'Shahar' },
+  { value: 'viloyat', label: 'Viloyat' },
+  { value: 'respublika', label: 'Respublika' },
+]
+
+/** Ota-onaga xabar natijasi. */
+export interface CertificateNotifyResult {
+  sent: number
+  failed: number
+  noTelegram: number
+}
+
+/** «Ota-onaga xabar yuborish» — tasdiqlangan sertifikat/olimpiada matni, sertifikat fayli bilan. */
+export async function notifyCertificateParents(id: string): Promise<CertificateNotifyResult> {
+  const { data } = await api.post<CertificateNotifyResult>(`/admin/certificates/${id}/notify-parents`)
+  return data
 }
 
 export interface CertificatePayload {
@@ -87,6 +119,10 @@ export interface CertificatePayload {
   subjectIds: string[]
   /** FAQAT `usesLevel` turda; ro'yxat bo'lsa — ro'yxatdagi qiymat. */
   level: string | null
+  /** FAQAT olimpiada turida. Bosqich berilsa — nom e'tiborga olinmaydi. */
+  olympiadStage?: OlympiadStage | null
+  place?: number | null
+  olympiadName?: string | null
 }
 
 /** "Natijalar" tab'ining bitta qatori. */

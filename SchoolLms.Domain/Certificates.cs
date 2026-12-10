@@ -69,6 +69,13 @@ public class CertificateType
     /// </summary>
     public string? ExamCredits { get; set; }
 
+    /// <summary>
+    /// An olympiad type (2026-12-10): its certificates carry a place and a stage or the olympiad's name, and
+    /// the parents' message is the olympiad one (<see cref="AutoMessageKind.OlympiadStage"/> /
+    /// <see cref="AutoMessageKind.OlympiadOther"/>) instead of <see cref="AutoMessageKind.Certificate"/>.
+    /// </summary>
+    public bool IsOlympiad { get; set; }
+
     /// <summary>false = yangi sertifikatda tanlanmaydi; eski hujjatlar joyida qoladi.</summary>
     public bool IsActive { get; set; } = true;
 
@@ -127,4 +134,33 @@ public class Certificate
     public string CreatedBy { get; set; } = string.Empty;
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    // --- Olympiad results and the parents' message (client, 2026-12-10) ---
+
+    /// <summary>
+    /// Olympiad type only: <see cref="OlympiadStages"/> — tuman | shahar | viloyat | respublika. Null — a
+    /// named olympiad (<see cref="OlympiadName"/>), whose message has no stage.
+    /// </summary>
+    public string? OlympiadStage { get; set; }
+
+    /// <summary>Olympiad type only: the place won (1, 2, 3 …).</summary>
+    public int? Place { get; set; }
+
+    /// <summary>Olympiad type only, without a stage: «Yosh fiziklar». Null — the type's name.</summary>
+    public string? OlympiadName { get; set; }
+
+    /// <summary>When the parents were last sent the message about it (null — never).</summary>
+    public DateTimeOffset? ParentsNotifiedAt { get; set; }
+}
+
+/// <summary>Olympiad stages (<see cref="Certificate.OlympiadStage"/>) and how the message names them.</summary>
+public static class OlympiadStages
+{
+    public static readonly IReadOnlyDictionary<string, string> Labels = new Dictionary<string, string>
+    {
+        ["tuman"] = "Tuman",
+        ["shahar"] = "Shahar",
+        ["viloyat"] = "Viloyat",
+        ["respublika"] = "Respublika",
+    };
 }

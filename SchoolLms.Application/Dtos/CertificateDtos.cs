@@ -23,12 +23,13 @@ namespace SchoolLms.Application.Dtos;
 /// "o'chirib bo'lmaydi" tugmasini brauzer o'zi o'ylab topmasin.</param>
 public record CertificateTypeDto(
     Guid Id, string Name, bool IsScored, bool IsActive, int CertificateCount,
-    bool UsesLevel = false, IReadOnlyList<string>? LevelOptions = null, string? ExamCredits = null);
+    bool UsesLevel = false, IReadOnlyList<string>? LevelOptions = null, string? ExamCredits = null,
+    bool IsOlympiad = false);
 
 /// <summary>Tur formasi.</summary>
 public record CertificateTypePayload(
     string Name, bool IsScored, bool IsActive, bool UsesLevel = false, string? LevelOptions = null,
-    string? ExamCredits = null);
+    string? ExamCredits = null, bool IsOlympiad = false);
 
 /// <summary>
 /// Bitta sertifikat — ro'yxat va kartochka uchun.
@@ -56,7 +57,9 @@ public record CertificateDto(
     string? FileUrl, string? Comment,
     List<string> SubjectIds, List<string> SubjectNames,
     string? Level = null, bool TypeUsesLevel = false,
-    decimal? BlockPoints = null, string? BlockRole = null, decimal? BlockMandatoryPoints = null);
+    decimal? BlockPoints = null, string? BlockRole = null, decimal? BlockMandatoryPoints = null,
+    bool TypeIsOlympiad = false, string? OlympiadStage = null, int? Place = null, string? OlympiadName = null,
+    string? ParentsNotifiedAt = null);
 
 /// <summary>
 /// Sertifikat formasi. <see cref="Score"/> FAQAT turi <c>IsScored</c> bo'lganda
@@ -75,7 +78,12 @@ public record CertificatePayload(
     string? Number, decimal? Score, string IssuedOn, string? ExpiresOn,
     string? FileUrl, string? Comment,
     IReadOnlyList<string>? SubjectIds = null,
-    string? Level = null);
+    string? Level = null,
+    string? OlympiadStage = null, int? Place = null, string? OlympiadName = null,
+    bool NotifyParents = false);
+
+/// <summary>What the parents' message did.</summary>
+public record CertificateNotifyDto(int Sent, int Failed, int NoTelegram, string? Error);
 
 /// <summary>
 /// "Natijalar" tab'ining bitta qatori — bitta o'quvchi, bitta ballik tur.

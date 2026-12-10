@@ -54,5 +54,6 @@
   <ItemGroup>
     <!-- Chekdagi maktab logosi (mijoz bergan fayl, 2026-09-24) — PDF chizmasi uchun. -->
     <EmbeddedResource Include="Billing/Assets/receipt-logo.jpg" LogicalName="SchoolLms.ReceiptLogo.jpg" />
+    <EmbeddedResource Include="Services/Assets/faxriy-yorliq.jpg" LogicalName="SchoolLms.FaxriyYorliq.jpg" />
   </ItemGroup>
 </Project>

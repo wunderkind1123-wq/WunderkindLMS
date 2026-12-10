@@ -12,6 +12,7 @@ import { api, USE_MOCK } from '../client'
 /** Asosiy qoidalar; xodim yaratgan shablon kaliti — "c_" va 8 belgi. */
 export type BuiltInAutoMessageKey =
   | 'absence' | 'weekly_report' | 'monthly_report' | 'invoice' | 'debt' | 'birthday' | 'payment'
+  | 'paid_on_time' | 'certificate' | 'olympiad_stage' | 'olympiad_other' | 'weekly_best'
 export type AutoMessageKey = BuiltInAutoMessageKey | `c_${string}`
 
 export type AutoMessageSchedule = 'once' | 'daily' | 'weekly' | 'monthly'

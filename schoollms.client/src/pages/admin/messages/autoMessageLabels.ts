@@ -41,6 +41,26 @@ export const TITLES: Record<BuiltInAutoMessageKey, { title: string; hint: string
     title: "To'lov qabul qilinganda",
     hint: "Kassada to'lov qabul qilinganda chek (PDF) bilan birga. Yoqilsa, chek ostidagi matn shu shablondan olinadi (1024 belgidan uzun bo'lsa — chekdan keyin alohida xabar). O'chiq bo'lsa ham chek doim yuboriladi.",
   },
+  paid_on_time: {
+    title: "O'z vaqtida to'lov uchun rahmat",
+    hint: "Har oy belgilangan kuni (sukut: 11-sana) — shu oy hisobini to'lov muddatigacha (10-sana) to'liq to'lagan va muddati o'tgan boshqa qarzi yo'q o'quvchilarning ota-onalariga. Oldindan to'langan oy ham hisoblanadi.",
+  },
+  certificate: {
+    title: 'Sertifikat',
+    hint: "Sertifikatlar bo'limida o'quvchiga sertifikat kiritilib, «Ota-onaga xabar yuborish» belgilansa — sertifikat fayli bilan birga ketadi. O'chiq bo'lsa, sertifikat xabari yuborilmaydi.",
+  },
+  olympiad_stage: {
+    title: "Olimpiada g'olibi (bosqich)",
+    hint: "Olimpiada turidagi sertifikat bosqich (tuman, shahar, viloyat, respublika) bilan kiritilib, «Ota-onaga xabar yuborish» belgilansa.",
+  },
+  olympiad_other: {
+    title: "Olimpiada g'olibi (boshqa olimpiada)",
+    hint: "Olimpiada turidagi sertifikat bosqichsiz, olimpiada nomi bilan («Yosh fiziklar») kiritilib, «Ota-onaga xabar yuborish» belgilansa.",
+  },
+  weekly_best: {
+    title: "Haftaning namunali o'quvchisi",
+    hint: "«Namunali o'quvchilar» oynasida hafta ro'yxati tasdiqlanganda — har o'quvchining ota-onasiga ismi yozilgan Faxriy yorliq rasmi bilan.",
+  },
 }
 
 export const SCHEDULES: { key: AutoMessageSchedule; label: string }[] = [

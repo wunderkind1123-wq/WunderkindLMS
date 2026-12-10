@@ -61,6 +61,11 @@ public class AutoMessagesController(
         [AutoMessageKind.Payment] = "To'lov qabul qilindi",
         [AutoMessageKind.WeeklyReport] = "Haftalik hisobot",
         [AutoMessageKind.MonthlyReport] = "Oylik hisobot",
+        [AutoMessageKind.PaidOnTime] = "O'z vaqtida to'lov uchun rahmat",
+        [AutoMessageKind.Certificate] = "Sertifikat",
+        [AutoMessageKind.OlympiadStage] = "Olimpiada g'olibi (bosqich)",
+        [AutoMessageKind.OlympiadOther] = "Olimpiada g'olibi (boshqa olimpiada)",
+        [AutoMessageKind.WeeklyBest] = "Haftaning namunali o'quvchisi",
     };
 
     private static readonly IReadOnlyDictionary<string, string> StatusTitles = new Dictionary<string, string>
@@ -331,6 +336,9 @@ public class AutoMessagesController(
                 ["{summa}"] = "1 500 000", ["{sana}"] = AppClock.Now.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
                 ["{vaqt}"] = AppClock.Now.ToString("HH:mm", CultureInfo.InvariantCulture), ["{chek}"] = "1024",
                 ["{usul}"] = "Naqd pul", ["{qarzdorlik}"] = "0",
+                // achievements (2026-12-10)
+                ["{fan}"] = "Matematika", ["{sertifikat}"] = "IELTS 7.0", ["{bosqich}"] = "Shahar", ["{orin}"] = "2",
+                ["{olimpiada}"] = "Yosh matematiklar", ["{hafta}"] = "08–13 dekabr 2026",
             });
             return new AutoMessagePreviewDto(key, AppClock.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), 0, 0, 0, sample, "namuna");
         }

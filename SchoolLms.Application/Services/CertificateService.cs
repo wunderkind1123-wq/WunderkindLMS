@@ -283,7 +283,25 @@ public static class CertificateService
         if (fileUrl is not null && !fileUrl.StartsWith("/uploads/", StringComparison.Ordinal))
             return "Faylni «Fayl yuklash» tugmasi orqali qo'shing";
 
+        // ---- Olimpiada (2026-12-10): o'rin + bosqich yoki olimpiada nomi ----
+        string? stage = null, olympiadName = null;
+        int? place = null;
+        if (type.IsOlympiad)
+        {
+            stage = Clean(p.OlympiadStage)?.ToLowerInvariant();
+            if (stage is not null && !OlympiadStages.Labels.ContainsKey(stage))
+                return "Bosqich: tuman, shahar, viloyat yoki respublika";
+            place = p.Place;
+            if (place is not null and (< 1 or > 100)) return "O'rin 1 dan 100 gacha bo'lsin";
+            olympiadName = Clean(p.OlympiadName);
+            if (olympiadName is { Length: > 200 }) return "Olimpiada nomi 200 belgidan uzun bo'lmasin";
+            if (stage is not null) olympiadName = null;
+        }
+
         // ---- Hammasi joyida: yozamiz ----
+        row.OlympiadStage = stage;
+        row.Place = place;
+        row.OlympiadName = olympiadName;
         row.StudentId = studentId;
         row.TypeId = type.Id;
         // `subject_id` — BIRINCHI tanlangan fan. Ustun O'RNIGA emas YONIGA qo'shilgan
@@ -434,7 +452,10 @@ public static class CertificateService
                 subs is null ? [] : [.. subs.Select(s => s.Name)],
                 r.Cert.Level, r.Type.UsesLevel,
                 points.GetValueOrDefault(r.Cert.Id)?.Points, points.GetValueOrDefault(r.Cert.Id)?.Role,
-                points.GetValueOrDefault(r.Cert.Id)?.MandatoryPoints);
+                points.GetValueOrDefault(r.Cert.Id)?.MandatoryPoints,
+                r.Type.IsOlympiad, r.Cert.OlympiadStage, r.Cert.Place, r.Cert.OlympiadName,
+                r.Cert.ParentsNotifiedAt is { } n
+                    ? AppClock.ToLocal(n).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) : null);
         })];
     }
 
