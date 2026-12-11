@@ -61,7 +61,6 @@ public sealed partial class AutoMessageService(
     /// <summary>Pause between two messages — keeps a big run under Telegram's ~30 messages a second.</summary>
     internal static TimeSpan SendPause { get; set; } = TimeSpan.FromMilliseconds(40);
 
-    private const string RejectedByTelegram = "Telegram xabarni qabul qilmadi";
 
     private readonly ILogger log = logger ?? NullLogger<AutoMessageService>.Instance;
 
@@ -1250,6 +1249,7 @@ public sealed partial class AutoMessageService(
             var delivered = 0;
             foreach (var row in pupil)
             {
+                using var refusal = TelegramErrors.Watch();
                 var ok = isWeekly
                     ? report is { } pdf && await SendReportAsync(row.ChatId!.Value, pdf.Bytes, pdf.FileName, row.Text, ct)
                     : photos.Count == 0
@@ -1257,7 +1257,7 @@ public sealed partial class AutoMessageService(
                         : await telegram.SendPhotosWithTextAsync(row.ChatId!.Value, photos, row.Text, ct);
                 row.Attempts++;
                 row.Status = ok ? BroadcastDelivery.Sent : BroadcastDelivery.Failed;
-                row.Error = ok ? null : reportError ?? RejectedByTelegram;
+                row.Error = ok ? null : reportError ?? refusal.Reason;
                 row.At = AppClock.NowInstant;
                 if (ok) { sent++; delivered++; } else failed++;
                 if (SendPause > TimeSpan.Zero) await Task.Delay(SendPause, ct);

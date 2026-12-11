@@ -85,6 +85,7 @@ public sealed class DailyAbsenceNotifier(IAppDbContext db, TelegramService teleg
             var delivered = 0;
             foreach (var chat in chats.GetValueOrDefault(row.StudentId) ?? [])
             {
+                using var refusal = TelegramErrors.Watch();
                 var ok = await telegram.SendMessageAsync(chat, text, ct: ct);
                 if (ok) delivered++;
                 var entry = logged.FirstOrDefault(l => l.StudentId == row.StudentId && l.ChatId == chat);
@@ -99,7 +100,7 @@ public sealed class DailyAbsenceNotifier(IAppDbContext db, TelegramService teleg
                 entry.Source = AutoMessageSource.Manual;
                 entry.SentBy = userId;
                 entry.Attempts++;
-                entry.Error = ok ? null : "Telegram xabarni qabul qilmadi";
+                entry.Error = ok ? null : refusal.Reason;
                 entry.At = AppClock.NowInstant;
             }
             if (delivered == 0) { failed++; continue; }

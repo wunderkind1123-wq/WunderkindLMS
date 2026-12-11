@@ -288,6 +288,45 @@ public class AchievementMessagesTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
         Assert.Contains("Telegram", await r.Content.ReadAsStringAsync());
     }
+
+    // =====================================================================
+    //  Telegram rad etish sababi
+    // =====================================================================
+
+    [Theory]
+    [InlineData("Forbidden: bot was blocked by the user", "Ota-ona botni bloklagan")]
+    [InlineData("Forbidden: user is deactivated", "Telegram akkaunti o'chirilgan")]
+    [InlineData("Bad Request: chat not found", "Chat topilmadi (bot bilan suhbat yo'q)")]
+    [InlineData(null, "Telegram xabarni qabul qilmadi")]
+    [InlineData("Bad Request: something new", "Telegram rad etdi: Bad Request: something new")]
+    public void Rad_etish_sababi_ozbekcha(string? description, string expected) =>
+        Assert.Equal(expected, TelegramErrors.Explain(description));
+
+    [Fact]
+    public async Task Rad_etish_sababi_telegram_javobidan_ushlanadi()
+    {
+        var capture = new TelegramErrorCapture { InnerHandler = new Refusing() };
+        using var client = new HttpClient(capture);
+        string? outside;
+        using (var watch = TelegramErrors.Watch())
+        {
+            var resp = await client.PostAsync("https://api.telegram.org/botX/sendMessage", new StringContent("{}"));
+            Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+            Assert.Contains("blocked", await resp.Content.ReadAsStringAsync());   // the caller still reads the body
+            Assert.Equal("Ota-ona botni bloklagan", watch.Reason);
+        }
+        using (var fresh = TelegramErrors.Watch()) outside = fresh.Description;
+        Assert.Null(outside);
+    }
+
+    private sealed class Refusing : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)
+            {
+                Content = new StringContent("{\"ok\":false,\"error_code\":403,\"description\":\"Forbidden: bot was blocked by the user\"}"),
+            });
+    }
     // =====================================================================
     //  Helpers
     // =====================================================================

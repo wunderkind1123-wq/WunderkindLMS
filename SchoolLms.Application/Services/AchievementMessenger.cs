@@ -91,6 +91,7 @@ public sealed class AchievementMessenger(IAppDbContext db, TelegramService teleg
         {
             all["{ota_ona}"] = string.IsNullOrWhiteSpace(chat.ParentName) ? "Ota-ona" : chat.ParentName;
             var html = AutoMessageService.Render(rule.Text, all);
+            using var refusal = TelegramErrors.Watch();
             bool ok;
             try
             {
@@ -111,7 +112,7 @@ public sealed class AchievementMessenger(IAppDbContext db, TelegramService teleg
             }
             if (ok) sent++; else failed++;
             log.Add(Row(chat.ChatId, ok ? BroadcastDelivery.Sent : BroadcastDelivery.Failed, html,
-                ok ? null : "Telegram xabarni qabul qilmadi", 1));
+                ok ? null : refusal.Reason, 1));
         }
         await SaveLogAsync(log, ct);
         return new AchievementSendResult(sent, failed, 0);

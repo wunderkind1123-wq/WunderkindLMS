@@ -328,6 +328,9 @@ builder.Services.AddHostedService<SchoolLms.Application.Services.TurnstileLiveSe
 // Telegram bot (e'lon yuborish + ota-onalarni kontakt orqali ro'yxatga olish).
 // Token appsettings "Telegram:BotToken" da; bo'sh bo'lsa bot ishga tushmaydi.
 builder.Services.AddHttpClient();
+// Telegram's reason for a refused message (blocked, chat gone) reaches the delivery logs (2026-12-11).
+builder.Services.AddTransient<SchoolLms.Application.Services.TelegramErrorCapture>();
+builder.Services.AddHttpClient("telegram").AddHttpMessageHandler<SchoolLms.Application.Services.TelegramErrorCapture>();
 builder.Services.AddSingleton<TelegramService>();
 builder.Services.AddHostedService<TelegramBotService>();
 // Olimpiada boti (docs/modules/olympiad.md) — maktab botidan alohida token va xizmat.
