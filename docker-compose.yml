@@ -119,6 +119,8 @@ services:
       # Mahalliy vaqt, masalan 2026-12-09T15:00 — shundan oldin klaviatura olgan xodim/o'qituvchi/rahbarlarga
       # yangi tugma + qisqa xabar boradi (qayta ishga tushganda takrorlanmaydi). Bo'sh = yuborilmaydi.
       Telegram__TasksButtonSince: "${TG_TASKS_BUTTON_SINCE:-}"
+      # "Menga sinov" (2026-12-10): a panel account with no Telegram of its own sends the test to this users.id.
+      AutoMessages__TestRecipientUserId: "${AUTO_TEST_RECIPIENT:-}"
     volumes:
       - uploads:/app/uploads               # yuklangan fayllar (rasm, hujjat) saqlanadi
       - dpkeys:/app/keys                    # DataProtection kalitlari — deploylar oralig'ida saqlanadi

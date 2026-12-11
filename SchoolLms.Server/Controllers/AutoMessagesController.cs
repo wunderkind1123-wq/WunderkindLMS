@@ -42,7 +42,7 @@ namespace SchoolLms.Server.Controllers;
 [AdminPerm("messages")]
 [Route("api/admin/auto-messages")]
 public class AutoMessagesController(
-    AppDbContext db, TelegramService telegram, AuditService audit, IWebHostEnvironment env) : ControllerBase
+    AppDbContext db, TelegramService telegram, AuditService audit, IWebHostEnvironment env, IConfiguration config) : ControllerBase
 {
     private const int MaxTextLength = 3500;
     private const int MaxTitleLength = 100;
@@ -359,8 +359,12 @@ public class AutoMessagesController(
         var rule = await db.AutoMessageRules.AsNoTracking().FirstOrDefaultAsync(r => r.Key == key && !r.IsArchived, ct);
         if (rule is null) return NotFound(new { message = "Qoida topilmadi" });
         if (!telegram.IsConfigured) return BadRequest(new { message = "Telegram boti sozlanmagan" });
-        var chats = (await TelegramSavedAccounts.ChatsOfUsersAsync(db, [CurrentUserId()], ct))
-            .SelectMany(kv => kv.Value).Distinct().ToList();
+        var chats = await ChatsOfAsync(CurrentUserId(), ct);
+        // A panel account with no Telegram (the shared superadmin) → the configured person (client, 2026-12-10:
+        // "faqat Umarov Bahriddinga keladigan qil, chunki bu menman"). Staff only — never a parent's chat.
+        if (chats.Count == 0 && config["AutoMessages:TestRecipientUserId"] is { Length: > 0 } fallback
+            && await db.Users.AsNoTracking().AnyAsync(u => u.Id == fallback && u.Role != Roles.Student && u.Role != "parent", ct))
+            chats = await ChatsOfAsync(fallback, ct);
         if (chats.Count == 0)
             return BadRequest(new { message = "Telegram akkauntingiz botga ulanmagan — botda /start bosib, hisobingizga kiring" });
 
@@ -598,6 +602,9 @@ public class AutoMessagesController(
         AutoMessageKind.IsCustom(r.Key), r.Title, r.Schedule, r.SendDate, r.WeekDays, r.ClassIds, r.IsArchived,
         r.Audience, r.GroupId?.ToString(), r.StudentIds, r.OnlyDebtors, r.CopyToStaff);
 
+
+    private async Task<List<long>> ChatsOfAsync(string userId, CancellationToken ct) =>
+        (await TelegramSavedAccounts.ChatsOfUsersAsync(db, [userId], ct)).SelectMany(kv => kv.Value).Distinct().ToList();
     private string CurrentUserId() =>
         User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value ?? "";
 }
