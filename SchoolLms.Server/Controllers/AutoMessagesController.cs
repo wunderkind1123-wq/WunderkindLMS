@@ -377,6 +377,12 @@ public class AutoMessagesController(
         var urls = AutoMessageKind.IsEventDriven(key) || AutoMessageKind.IsReport(key) ? [] : BroadcastImages.Clean(rule.ImageUrls);
         var (photos, imageError) = urls.Count > 0 ? await BroadcastImages.LoadAsync(env, urls, ct) : ([], null);
         if (imageError is not null) return BadRequest(new { message = imageError });
+        // The weekly best pupil goes with the Faxriy yorliq drawn for the pupil — the test draws the sample's.
+        if (key == AutoMessageKind.WeeklyBest)
+        {
+            var v = MadeUpValues();
+            photos = [new TelegramPhoto("faxriy-yorliq.png", "image/png", FaxriyYorliqDocument.Png(v["{fish}"], v["{sinf}"], AppClock.Today))];
+        }
 
         var sent = 0;
         foreach (var chat in chats)
