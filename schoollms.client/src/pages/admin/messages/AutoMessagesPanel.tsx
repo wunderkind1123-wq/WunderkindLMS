@@ -39,6 +39,15 @@ import { AutoMessageTemplateEditor } from './AutoMessageTemplateEditor'
 import { ReportSamplePanel } from './ReportSamplePanel'
 import { TITLES, errorText, fmtDateTime, ruleTitle, templateHint } from './autoMessageLabels'
 
+/** Hodisaga bog'liq qoida qachon yuborilishi — kartaning pastki izohi. */
+const EVENT_WHEN: Record<string, string> = {
+  payment: "Har to'lovda",
+  certificate: 'Sertifikat kiritilib, «Ota-onaga xabar» belgilanganda',
+  olympiad_stage: 'Olimpiada natijasi kiritilib, «Ota-onaga xabar» belgilanganda',
+  olympiad_other: 'Olimpiada natijasi kiritilib, «Ota-onaga xabar» belgilanganda',
+  weekly_best: "«Namunali o'quvchilar» ro'yxati tasdiqlanganda",
+}
+
 const VIEWS = [
   { key: 'rules', label: 'Qoidalar va shablonlar' },
   { key: 'history', label: 'Tarix va statistika' },
@@ -486,7 +495,7 @@ function RuleCard({
         <p className="flex items-center gap-1.5 text-xs text-slate-400">
           <CalendarClock className="h-3.5 w-3.5" />
           {rule.eventDriven ? (
-            "Har to'lovda — natijasi \"Tarix va statistika\" bo'limida"
+            `${EVENT_WHEN[rule.key] ?? 'Hodisa bo\'lganda'} — natijasi "Tarix va statistika" bo'limida`
           ) : rule.lastRunAt ? (
             <>
               Oxirgi: {fmtDateTime(rule.lastRunAt)} — yetdi {rule.lastSent}
