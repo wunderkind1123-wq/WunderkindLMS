@@ -1919,6 +1919,8 @@ export interface BillingSettings {
   overdueAfterDay: number
   /** Ikki qavatli nazorat chegarasi (so'm) — shu summadan katta chiqim ikkinchi tasdiq talab qiladi. */
   expenseApprovalThreshold: number
+  /** 58 mm chek nusxalari: 1 — faqat ota-ona (yorliqsiz), 2 — maktab + ota-ona. */
+  receiptCopies?: number
   /** ISO sana-vaqt (ofset bilan) */
   updatedAt: string
   updatedByName?: string

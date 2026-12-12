@@ -43,6 +43,15 @@ const FEED_MM = 4
  */
 const FIRST_COPY_BLANK_MM = 7
 
+/**
+ * Moliya sozlamasidagi nusxalar soni bo'yicha yorliqlar: 2 — maktab + ota-ona,
+ * 1 — bitta yorliqsiz nusxa (ota-onaga beriladi). Sozlama butun maktab uchun
+ * serverda (`BillingSettings.ReceiptCopies`) — har kassada bir xil.
+ */
+export function receiptCopyLabels(receipt: ReceiptPrint): readonly string[] {
+  return receipt.copies === 2 ? RECEIPT_COPY_LABELS : ['']
+}
+
 /** Chop etiladigan nusxalar — tartibi qog'ozdagi tartib. */
 export const RECEIPT_COPY_LABELS = ['Maktab nusxasi', 'Ota-ona nusxasi'] as const
 
@@ -128,7 +137,8 @@ function copyHtml(r: ReceiptPrint, label: string): string {
   parts.push(`<img class="logo" src="${escapeHtml(logoUrl())}" alt="${escapeHtml(r.schoolName)}">`)
   if (r.schoolAddress) parts.push(`<div class="center muted">${escapeHtml(r.schoolAddress)}</div>`)
   if (r.schoolPhone) parts.push(`<div class="center muted">Tel: ${escapeHtml(formatPhone(r.schoolPhone))}</div>`)
-  parts.push(`<div class="center copy-label">${escapeHtml(label)}</div>`)
+  // Bitta nusxada yorliq yo'q (mijoz, 2026-12-12): u kimniki ekani tushunarli.
+  if (label) parts.push(`<div class="center copy-label">${escapeHtml(label)}</div>`)
   parts.push('<div class="rule"></div>')
 
   parts.push(`<div class="center title">TO'LOV CHEKI № ${escapeHtml(String(r.receiptNo))}</div>`)
@@ -183,7 +193,7 @@ function copyHtml(r: ReceiptPrint, label: string): string {
  */
 export function thermalReceiptHtml(
   receipt: ReceiptPrint,
-  labels: readonly string[] = RECEIPT_COPY_LABELS,
+  labels: readonly string[] = receiptCopyLabels(receipt),
 ): string {
   const copies = labels.map((label) => copyHtml(receipt, label)).join('')
   return (
@@ -228,7 +238,7 @@ let activeFrame: HTMLIFrameElement | null = null
  */
 export function printThermalReceipt(
   receipt: ReceiptPrint,
-  labels: readonly string[] = RECEIPT_COPY_LABELS,
+  labels: readonly string[] = receiptCopyLabels(receipt),
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     activeFrame?.remove()

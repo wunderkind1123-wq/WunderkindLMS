@@ -738,6 +738,14 @@ public class BillingSettings
     /// </summary>
     public decimal ExpenseApprovalThreshold { get; set; } = 5_000_000m;
 
+    /// <summary>
+    /// 58 mm termal chek nechta nusxada chop etiladi: 1 — faqat ota-ona nusxasi (yorliqsiz),
+    /// 2 — maktab + ota-ona. Sukut: 1 (mijoz, 2026-12-12: to'lov CRM'da saqlanadi va ota-onaga
+    /// Telegramda boradi — maktab qog'oz nusxasi shart emas). Butun maktab uchun bitta qiymat:
+    /// pulni qaysi xodim, qaysi kompyuterda olmasin, natija bir xil.
+    /// </summary>
+    public int ReceiptCopies { get; set; } = 1;
+
     public DateTimeOffset UpdatedAt { get; set; }
     /// <summary>Oxirgi marta kim o'zgartirgan (users.id). Seed'dan keyin null.</summary>
     public string? UpdatedBy { get; set; }

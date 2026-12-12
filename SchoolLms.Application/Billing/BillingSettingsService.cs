@@ -117,6 +117,10 @@ public sealed class BillingSettingsService(IAppDbContext db, AuditService audit)
             throw BillingRuleException.Invalid(
                 "negative_threshold", "Chiqim tasdiq chegarasi manfiy bo'lishi mumkin emas.");
 
+        if (request.ReceiptCopies is { } copies && copies is < 1 or > 2)
+            throw BillingRuleException.Invalid(
+                "receipt_copies_range", "Chek nusxalari soni 1 yoki 2 bo'lishi kerak.");
+
         var settings = await db.BillingSettings.FirstOrDefaultAsync(ct);
         if (settings is null)
         {
@@ -140,11 +144,14 @@ public sealed class BillingSettingsService(IAppDbContext db, AuditService audit)
             settings.PaymentDueDay,
             settings.OverdueAfterDay,
             settings.ExpenseApprovalThreshold,
+            settings.ReceiptCopies,
         };
+        var receiptCopies = request.ReceiptCopies ?? settings.ReceiptCopies;
 
         settings.PaymentDueDay = request.PaymentDueDay;
         settings.OverdueAfterDay = request.OverdueAfterDay;
         settings.ExpenseApprovalThreshold = request.ExpenseApprovalThreshold;
+        settings.ReceiptCopies = receiptCopies;
         settings.UpdatedAt = AppClock.NowInstant;
         settings.UpdatedBy = actorId;
 
@@ -156,13 +163,15 @@ public sealed class BillingSettingsService(IAppDbContext db, AuditService audit)
             $"Moliya sozlamalari o'zgardi: to'lov muddati {before.PaymentDueDay} → {request.PaymentDueDay}-kun, "
             + $"muddati o'tgan kun {before.OverdueAfterDay} → {request.OverdueAfterDay}, "
             + $"chiqim tasdiq chegarasi {AuditService.Money(before.ExpenseApprovalThreshold)} → "
-            + $"{AuditService.Money(request.ExpenseApprovalThreshold)} so'm",
+            + $"{AuditService.Money(request.ExpenseApprovalThreshold)} so'm, "
+            + $"chek nusxalari {before.ReceiptCopies} → {receiptCopies}",
             before: before,
             after: new
             {
                 request.PaymentDueDay,
                 request.OverdueAfterDay,
                 request.ExpenseApprovalThreshold,
+                ReceiptCopies = receiptCopies,
             });
 
         await db.SaveChangesAsync(ct);
@@ -186,6 +195,7 @@ public sealed class BillingSettingsService(IAppDbContext db, AuditService audit)
             settings.OverdueAfterDay,
             settings.ExpenseApprovalThreshold,
             settings.UpdatedAt,
-            updatedByName);
+            updatedByName,
+            settings.ReceiptCopies);
     }
 }

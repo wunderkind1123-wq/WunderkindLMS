@@ -65,6 +65,7 @@ public class BillingSettingsServiceTests(ApiFixture fixture)
         row.PaymentDueDay = original.PaymentDueDay;
         row.OverdueAfterDay = original.OverdueAfterDay;
         row.ExpenseApprovalThreshold = original.ExpenseApprovalThreshold;
+        row.ReceiptCopies = original.ReceiptCopies;
         row.UpdatedAt = original.UpdatedAt;
         row.UpdatedBy = original.UpdatedBy;
         await db.SaveChangesAsync();
@@ -439,5 +440,58 @@ public class BillingSettingsServiceTests(ApiFixture fixture)
         {
             await RestoreAsync(original);
         }
+    }
+
+    // =================================================================
+    //  Chek nusxalari (mijoz, 2026-12-12): sukut 1, faqat 1 yoki 2
+    // =================================================================
+
+    [Fact]
+    public async Task Chek_nusxalari_sukut_1_va_2_ga_ozgartiriladi_null_esa_tegmaydi()
+    {
+        await using var db = NewDb();
+        var adminId = await AddUserAsync(db, Roles.Admin);
+        var original = await db.BillingSettings.AsNoTracking().FirstAsync();
+        Assert.Equal(1, original.ReceiptCopies);   // migratsiya mavjud qatorga 1 qo'yadi
+
+        try
+        {
+            var two = await Service(db).UpdateAsync(
+                new UpdateBillingSettingsRequest(original.PaymentDueDay, original.OverdueAfterDay,
+                    original.ExpenseApprovalThreshold, ReceiptCopies: 2),
+                adminId, actorIsDirector: false);
+            Assert.Equal(2, two.ReceiptCopies);
+
+            // Eski forma maydonni yubormaydi — qiymat saqlanib qoladi.
+            var kept = await Service(db).UpdateAsync(
+                new UpdateBillingSettingsRequest(original.PaymentDueDay, original.OverdueAfterDay,
+                    original.ExpenseApprovalThreshold),
+                adminId, actorIsDirector: false);
+            Assert.Equal(2, kept.ReceiptCopies);
+
+            await using var check = NewDb();
+            Assert.Equal(2, (await check.BillingSettings.AsNoTracking().FirstAsync()).ReceiptCopies);
+        }
+        finally
+        {
+            await RestoreAsync(original);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    public async Task Chek_nusxalari_1_yoki_2_dan_boshqasi_rad_etiladi(int bad)
+    {
+        await using var db = NewDb();
+        var adminId = await AddUserAsync(db, Roles.Admin);
+        var original = await db.BillingSettings.AsNoTracking().FirstAsync();
+
+        var ex = await Assert.ThrowsAsync<BillingRuleException>(() => Service(db).UpdateAsync(
+            new UpdateBillingSettingsRequest(original.PaymentDueDay, original.OverdueAfterDay,
+                original.ExpenseApprovalThreshold, ReceiptCopies: bad),
+            adminId, actorIsDirector: false));
+
+        Assert.Equal("receipt_copies_range", ex.Code);
     }
 }

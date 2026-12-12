@@ -101,13 +101,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowLeftRight, CalendarClock, Check, Layers, Package, Settings, ShieldCheck, Tag, Ticket, Users } from 'lucide-react'
+import { ArrowLeftRight, CalendarClock, Check, Layers, Package, Printer, Settings, ShieldCheck, Tag, Ticket, Users } from 'lucide-react'
 import type { BillingSettingsInput } from '@/api/services/billingCatalog'
 import { getBillingSettings, updateBillingSettings } from '@/api/services/billingCatalog'
 import { billingErrorMessage } from '@/api/services/billingError'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
+import { Input, Select } from '@/components/ui/Input'
 import { cn, formatDate, formatMoney } from '@/lib/utils'
 import { AsyncBlock, BillingGuard, Notice } from './BillingUi'
 import { useBillingAccess } from './access'
@@ -241,6 +241,7 @@ function BillingSettingsForm() {
   const [dueDay, setDueDay] = useState(10)
   const [overdueDay, setOverdueDay] = useState(15)
   const [threshold, setThreshold] = useState(0)
+  const [receiptCopies, setReceiptCopies] = useState(1)
 
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -254,6 +255,7 @@ function BillingSettingsForm() {
         setDueDay(s.paymentDueDay)
         setOverdueDay(s.overdueAfterDay)
         setThreshold(s.expenseApprovalThreshold)
+        setReceiptCopies(s.receiptCopies ?? 1)
         setUpdatedAt(s.updatedAt)
         setUpdatedByName(s.updatedByName ?? null)
         setLoaded(true)
@@ -290,12 +292,14 @@ function BillingSettingsForm() {
       paymentDueDay: dueDay,
       overdueAfterDay: overdueDay,
       expenseApprovalThreshold: threshold,
+      receiptCopies,
     }
     try {
       const updated = await updateBillingSettings(input)
       setDueDay(updated.paymentDueDay)
       setOverdueDay(updated.overdueAfterDay)
       setThreshold(updated.expenseApprovalThreshold)
+      setReceiptCopies(updated.receiptCopies ?? 1)
       setUpdatedAt(updated.updatedAt)
       setUpdatedByName(updated.updatedByName ?? null)
       setSaved(true)
@@ -394,6 +398,26 @@ function BillingSettingsForm() {
                 {thresholdError && (
                   <p className="mt-1 text-xs text-red-600">{thresholdError}</p>
                 )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 p-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <Printer className="h-4 w-4 text-brand-600" />
+                  <span className="text-sm font-medium text-slate-700">To'lov cheki nusxalari</span>
+                </div>
+                <Select
+                  value={receiptCopies}
+                  disabled={!canManageBillingSettings}
+                  onChange={(e) => setReceiptCopies(Number(e.target.value))}
+                >
+                  <option value={1}>1 nusxa — faqat ota-onaga</option>
+                  <option value={2}>2 nusxa — maktab va ota-ona</option>
+                </Select>
+                <p className="mt-1 text-xs text-slate-400">
+                  Butun maktab uchun: pulni kim, qaysi kompyuterda olmasin, chek shuncha nusxada chiqadi.
+                  Bitta nusxa yorliqsiz bo'ladi. Kerak paytda chek oynasidagi "Maktab nusxasini ham chop
+                  etish" tugmasi bilan ikkinchisini chiqarish mumkin.
+                </p>
               </div>
 
               {saveError && <Notice>{saveError}</Notice>}

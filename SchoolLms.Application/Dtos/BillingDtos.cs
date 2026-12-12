@@ -472,7 +472,9 @@ public record BillingSettingsDto(
     // shu yerda qo'shildi, chunki fayl boshidagi qoidaga ko'ra yangi maydon buzmaydigan
     // o'zgarish.
     decimal ExpenseApprovalThreshold,
-    DateTimeOffset UpdatedAt, string? UpdatedByName);
+    DateTimeOffset UpdatedAt, string? UpdatedByName,
+    // 58 mm chek nusxalari: 1 — faqat ota-ona (yorliqsiz), 2 — maktab + ota-ona.
+    int ReceiptCopies = 1);
 
 /// <summary>
 /// Sozlamalarni saqlash. `updated_by` JWT'dan (§4.4). `ExpenseApprovalThreshold` —
@@ -480,4 +482,6 @@ public record BillingSettingsDto(
 /// ekanini talab qiladi (F14.01).
 /// </summary>
 public record UpdateBillingSettingsRequest(
-    int PaymentDueDay, int OverdueAfterDay, decimal ExpenseApprovalThreshold);
+    int PaymentDueDay, int OverdueAfterDay, decimal ExpenseApprovalThreshold,
+    // null — o'zgarmaydi (eski mijozlar bu maydonni yubormaydi).
+    int? ReceiptCopies = null);

@@ -224,6 +224,8 @@ public class ReceiptPrintTests(ApiFixture fixture)
         Assert.Equal(150_000m, advance.Amount);
         Assert.Null(advance.StatusText);
         Assert.Equal(dto.Total, dto.Lines.Sum(l => l.Amount));
+        // Moliya sozlamasi (sukut): bitta yorliqsiz nusxa (mijoz, 2026-12-12).
+        Assert.Equal(1, dto.Copies);
     }
 
     /// <summary>

@@ -361,6 +361,8 @@ export interface ReceiptPrint {
   /** Chek pastidagi QR: tekshirish sahifasi manzili va uning PNG rasmi (data URL). */
   verifyUrl?: string | null
   qrDataUrl?: string | null
+  /** Moliya sozlamasi: 1 — bitta yorliqsiz nusxa, 2 — maktab + ota-ona. */
+  copies?: number
 }
 
 /**

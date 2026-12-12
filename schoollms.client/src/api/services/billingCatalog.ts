@@ -397,6 +397,8 @@ export interface BillingSettingsInput {
    * tushiradi (`threshold_requires_director`, 403).
    */
   expenseApprovalThreshold: number
+  /** 58 mm chek nusxalari: 1 — faqat ota-ona (yorliqsiz), 2 — maktab + ota-ona. */
+  receiptCopies?: number
 }
 
 export async function getBillingSettings(): Promise<BillingSettings> {

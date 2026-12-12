@@ -1490,6 +1490,12 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("payment_due_day");
 
+                    b.Property<int>("ReceiptCopies")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("receipt_copies");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -1513,6 +1519,8 @@ namespace SchoolLms.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_billing_settings_order", "overdue_after_day >= payment_due_day");
 
                             t.HasCheckConstraint("ck_billing_settings_overdue_day", "overdue_after_day between 1 and 28");
+
+                            t.HasCheckConstraint("ck_billing_settings_receipt_copies", "receipt_copies between 1 and 2");
                         });
                 });
 

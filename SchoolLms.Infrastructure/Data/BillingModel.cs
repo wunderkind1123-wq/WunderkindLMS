@@ -448,6 +448,7 @@ internal static class BillingModel
             // INSERT paytida 0 (CLR sukuti) yuborilsa EF uni TASHLAB ketadi va
             // bazadagi 5 000 000 qo'llanadi. UPDATE'ga bu tegishli emas, ilova
             // esa bu qatorni faqat migratsiya SQL'ida yaratadi.
+            e.Property(x => x.ReceiptCopies).HasDefaultValue(1);
             e.Property(x => x.ExpenseApprovalThreshold).HasPrecision(14, 2)
                 .HasDefaultValue(5_000_000m);
 
@@ -461,6 +462,7 @@ internal static class BillingModel
                 // Manfiy chegara "hamma chiqim tasdiq talab qiladi" degani emas,
                 // ma'nosiz qiymat. Nol esa TO'G'RI va foydali: har qanday chiqim
                 // ikkinchi imzo talab qiladi (eng qattiq rejim).
+                t.HasCheckConstraint("ck_billing_settings_receipt_copies", "receipt_copies between 1 and 2");
                 t.HasCheckConstraint("ck_billing_settings_expense_threshold",
                     "expense_approval_threshold >= 0");
             });

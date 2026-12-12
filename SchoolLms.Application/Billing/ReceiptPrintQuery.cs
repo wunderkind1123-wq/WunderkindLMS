@@ -92,7 +92,9 @@ public sealed record ReceiptPrintDto(
     string PrintedAtText,
     // Chek pastidagi QR (2026-09-24): tekshirish sahifasi manzili va uning PNG rasmi (data URL).
     string? VerifyUrl = null,
-    string? QrDataUrl = null);
+    string? QrDataUrl = null,
+    // Moliya sozlamasi (BillingSettings.ReceiptCopies): 1 — faqat ota-ona nusxasi, yorliqsiz; 2 — maktab + ota-ona.
+    int Copies = 1);
 
 /// <summary>
 /// 58 mm termal chekni yig'adi. Faqat O'QIYDI — hech narsa yozmaydi.
@@ -154,7 +156,8 @@ public static class ReceiptPrintQuery
             invoiceRows = await AsOfPaymentAsync(db, paymentId, invoiceRows, ct);
             printedAt = await OriginalPrintedAtAsync(db, paymentId, payment.ReceivedAt, ct);
         }
-        var receipt = Build(payment, model, className, invoiceRows, printedAt);
+        var copies = await db.BillingSettings.AsNoTracking().Select(s => (int?)s.ReceiptCopies).FirstOrDefaultAsync(ct) ?? 1;
+        var receipt = Build(payment, model, className, invoiceRows, printedAt) with { Copies = copies };
         var verifyUrl = await ReceiptService.VerifyUrlAsync(db, paymentId, verifyBaseUrl, ct);
         return verifyUrl is null ? receipt : receipt with { VerifyUrl = verifyUrl, QrDataUrl = ReceiptQr.PngDataUrl(verifyUrl) };
     }

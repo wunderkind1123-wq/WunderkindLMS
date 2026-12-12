@@ -19,7 +19,7 @@ import {
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { cn } from '@/lib/utils'
-import { printThermalReceipt, RECEIPT_COPY_LABELS, thermalReceiptHtml } from '@/lib/thermalReceipt'
+import { printThermalReceipt, RECEIPT_COPY_LABELS, receiptCopyLabels, thermalReceiptHtml } from '@/lib/thermalReceipt'
 import { formatDateTime, formatSumWithUnit, methodLabels } from './format'
 
 interface ReceiptPreviewProps {
@@ -138,6 +138,14 @@ export function ReceiptPreview({ open, payment, onClose, autoPrint = true, fromL
     )
   }
 
+  const printSchoolCopy = () => {
+    if (thermal.status !== 'ready') return
+    setPrintError(null)
+    printThermalReceipt(thermal.receipt, [RECEIPT_COPY_LABELS[0]]).catch((err: unknown) =>
+      setPrintError(err instanceof Error ? err.message : "Chop etib bo'lmadi."),
+    )
+  }
+
   const send = async () => {
     setTelegram({ status: 'sending' })
     try {
@@ -213,6 +221,13 @@ export function ReceiptPreview({ open, payment, onClose, autoPrint = true, fromL
             </Button>
           )}
 
+          {/* Sozlama 1 nusxa bo'lsa — kerak paytda maktab nusxasini alohida chiqarish (mijoz, 2026-12-12). */}
+          {thermal.status === 'ready' && thermal.receipt.copies !== 2 && (
+            <Button variant="secondary" onClick={printSchoolCopy}>
+              <Printer className="h-4 w-4" /> Maktab nusxasini ham chop etish
+            </Button>
+          )}
+
           <Button
             variant="secondary"
             onClick={send}
@@ -280,7 +295,8 @@ export function ReceiptPreview({ open, payment, onClose, autoPrint = true, fromL
  * nusxa), shuning uchun kassir qog'ozda nima chiqishini oldindan ko'radi.
  */
 function ThermalPreview({ receipt }: { receipt: ReceiptPrint }) {
-  const html = useMemo(() => thermalReceiptHtml(receipt, [RECEIPT_COPY_LABELS[0]]), [receipt])
+  const labels = receiptCopyLabels(receipt)
+  const html = useMemo(() => thermalReceiptHtml(receipt, [receiptCopyLabels(receipt)[0]]), [receipt])
   const [height, setHeight] = useState(360)
 
   return (
@@ -298,7 +314,7 @@ function ThermalPreview({ receipt }: { receipt: ReceiptPrint }) {
         />
       </div>
       <p className="text-center text-xs text-slate-400">
-        58 mm · {RECEIPT_COPY_LABELS.length} nusxa: {RECEIPT_COPY_LABELS.join(', ')}
+        58 mm · {labels.length === 1 ? '1 nusxa' : `${labels.length} nusxa: ${labels.join(', ')}`}
       </p>
     </div>
   )
