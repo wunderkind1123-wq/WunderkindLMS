@@ -212,6 +212,8 @@ export interface CashBoxTransactionRow {
   note: string | null
   /** Bekor qilish sababi — bekor qilingan qatorda va stornoning o'zida. */
   cancelReason: string | null
+  /** Chek raqami — faqat o'quvchi to'lovi qatorida. */
+  receiptNo?: number | null
   /** Yozuv lahzasi (ISO) — jadvalda sana yonidagi soat va chek uchun. */
   createdAt: string
   /** Maosh chiqimida — pul berilgan o'qituvchi yoki xodim. */

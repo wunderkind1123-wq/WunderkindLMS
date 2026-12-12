@@ -295,6 +295,32 @@ export function CashierPage() {
   const [cancelRow, setCancelRow] = useState<CashBoxTransactionRow | null>(null)
   /** Chek oynasi — jadvaldagi printer tugmasi ochadi (`CashTransactionReceipt`). */
   const [receiptRow, setReceiptRow] = useState<CashBoxTransactionRow | null>(null)
+  /**
+   * O'quvchi to'lovi qatorining cheki — to'lovdan keyin chiqadigan AYNAN o'sha 58 mm chek
+   * (`ReceiptPreview`: server tayyorlagan chek, ikki nusxa). Kassirning umumiy ichki cheki
+   * (`CashTransactionReceipt`) faqat boshqa kassa harakatlari va bekor qilingan/storno qatorlar uchun.
+   */
+  const [reprintPayment, setReprintPayment] = useState<Payment | null>(null)
+  const openRowReceipt = (row: CashBoxTransactionRow) => {
+    if (row.kind === 'student_payment' && row.status === 'posted' && row.receiptNo != null) {
+      setReprintPayment({
+        id: row.id,
+        receiptNo: row.receiptNo,
+        studentId: '',
+        studentName: row.who,
+        amount: row.amount,
+        method: row.method,
+        cashShiftId: '',
+        cashierId: '',
+        cashierName: row.cashierName ?? '',
+        receivedAt: row.createdAt,
+        unallocated: 0,
+        allocations: [],
+      })
+      return
+    }
+    setReceiptRow(row)
+  }
   const [cancelBusy, setCancelBusy] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
 
@@ -841,7 +867,7 @@ export function CashierPage() {
             onToggleSelect={toggleSelectRow}
             onToggleSelectAll={toggleSelectAll}
             onCancelRow={setCancelRow}
-            onReceiptRow={setReceiptRow}
+            onReceiptRow={openRowReceipt}
           />
         </div>
       )}
@@ -946,6 +972,10 @@ export function CashierPage() {
           initialBoxId={ledgerBoxId}
           onClose={() => setSalesReportOpen(false)}
         />
+      )}
+
+      {reprintPayment && (
+        <ReceiptPreview open fromLedger payment={reprintPayment} onClose={() => setReprintPayment(null)} />
       )}
 
       {receiptRow && (

@@ -32,6 +32,8 @@ interface ReceiptPreviewProps {
    * ochadi (mijoz, 2026-09-22). Sukut — ha: to'lovdan keyingi asosiy yo'l.
    */
   autoPrint?: boolean
+  /** Kassa ro'yxatidan qayta ochilgan chek: tugma "Yopish" (yangi to'lov emas). */
+  fromLedger?: boolean
 }
 
 /**
@@ -60,7 +62,7 @@ interface ReceiptPreviewProps {
  * u endi o'zgarmas (SPEC §4.1). Xato bo'lsa admin storno qiladi; kassirda
  * bunday huquq yo'q (SPEC §4.3) va shuning uchun tugmasi ham yo'q.
  */
-export function ReceiptPreview({ open, payment, onClose, autoPrint = true }: ReceiptPreviewProps) {
+export function ReceiptPreview({ open, payment, onClose, autoPrint = true, fromLedger = false }: ReceiptPreviewProps) {
   const [thermal, setThermal] = useState<ThermalState>({ status: 'loading' })
   const [thermalAttempt, setThermalAttempt] = useState(0)
   const [printError, setPrintError] = useState<string | null>(null)
@@ -156,7 +158,7 @@ export function ReceiptPreview({ open, payment, onClose, autoPrint = true }: Rec
       onClose={onClose}
       title={`Chek №${payment.receiptNo}`}
       size="md"
-      footer={<Button onClick={onClose}>Yangi to'lov</Button>}
+      footer={<Button onClick={onClose}>{fromLedger ? 'Yopish' : "Yangi to'lov"}</Button>}
     >
       <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3">
