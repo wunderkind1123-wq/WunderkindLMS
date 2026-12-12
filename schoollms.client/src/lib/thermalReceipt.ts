@@ -33,6 +33,16 @@ const PX_PER_MM = 96 / 25.4
 /** Har nusxa ostida kesgich uchun qo'shimcha qog'oz (mm). */
 const FEED_MM = 4
 
+/**
+ * Birinchi nusxa tepasidagi bo'sh joy (mm). Xprinter XP-80 drayveri har bosma
+ * ishining boshiga nostandart `GS U B 01 18` buyrug'ini qo'yadi; printer uni
+ * tushunmay, birinchi rastr bo'lagini (24 qator ≈ 3.6 mm) MATN deb o'qiydi va
+ * ieroglif bosadi. Bo'lak bo'sh bo'lsa, hech narsa bosilmaydi — shuning uchun
+ * birinchi nusxa bir bo'lakdan ko'proq bo'sh joy bilan boshlanadi
+ * (2026-12-12, printerga ketgan baytlar ushlab tekshirildi).
+ */
+const FIRST_COPY_BLANK_MM = 7
+
 /** Chop etiladigan nusxalar — tartibi qog'ozdagi tartib. */
 export const RECEIPT_COPY_LABELS = ['Maktab nusxasi', 'Ota-ona nusxasi'] as const
 
@@ -49,6 +59,7 @@ body{width:${PAGE_WIDTH_MM}mm;padding:0 ${(PAGE_WIDTH_MM - CONTENT_WIDTH_MM) / 2
   -webkit-print-color-adjust:exact;print-color-adjust:exact}
 .copy{width:${CONTENT_WIDTH_MM}mm;padding-top:2mm;padding-bottom:${FEED_MM}mm;break-inside:avoid}
 .copy + .copy{break-before:page;page-break-before:always}
+.copy:first-child{padding-top:${FIRST_COPY_BLANK_MM}mm}
 .center{text-align:center}
 .school{font-size:15px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
 .muted{font-size:11px;overflow-wrap:anywhere}
