@@ -161,6 +161,12 @@ public static class AutoMessageKind
     /// </summary>
     public const string WeeklyBest = "weekly_best";
 
+    /// <summary>
+    /// "Oyning eng namunali o'quvchisi" with the Tashakkurnoma (client, 2026-12-15): one pupil per class per
+    /// month, sent when staff approve the month's list (Xabarlar → Oyning namunalilari) — event-driven.
+    /// </summary>
+    public const string MonthlyBest = "monthly_best";
+
     /// <summary>A rule whose message is a pupil's report PDF (weekly or monthly).</summary>
     public static bool IsReport(string key) => key is WeeklyReport or MonthlyReport;
 
@@ -168,7 +174,7 @@ public static class AutoMessageKind
     public static readonly IReadOnlyList<string> All =
     [
         Absence, WeeklyReport, MonthlyReport, Invoice, Debt, PaidOnTime, Birthday, Payment,
-        Certificate, OlympiadStage, OlympiadOther, WeeklyBest,
+        Certificate, OlympiadStage, OlympiadOther, WeeklyBest, MonthlyBest,
     ];
 
     /// <summary>Key prefix of a template staff created (2026-10-26): "c_" and 8 hex digits.</summary>
@@ -211,7 +217,8 @@ public static class AutoMessageKind
     /// the weekly best pupil. Their text is edited on the Avto-xabarlar screen; switching one off stops
     /// that kind of message (the screen that sends it says so).
     /// </summary>
-    public static bool IsAchievement(string key) => key is Certificate or OlympiadStage or OlympiadOther or WeeklyBest;
+    public static bool IsAchievement(string key) =>
+        key is Certificate or OlympiadStage or OlympiadOther or WeeklyBest or MonthlyBest;
 }
 
 /// <summary>When a template staff created goes (<see cref="AutoMessageRule.Schedule"/>).</summary>
@@ -408,6 +415,39 @@ public class WeeklyBestPupil
     public DateOnly? YorliqDate { get; set; }
 
     /// <summary>Chats the yorliq reached / did not / the pupil has no parent in the bot (1).</summary>
+    public int Sent { get; set; }
+    public int Failed { get; set; }
+    public int NoTelegram { get; set; }
+}
+
+/// <summary>
+/// "Oyning eng namunali o'quvchisi" (client, 2026-12-15): the weekly list's twin, one pupil per class per
+/// month. Approval sends each pupil's parents the Tashakkurnoma with <see cref="AutoMessageKind.MonthlyBest"/>'s text.
+/// </summary>
+public class MonthlyBestPupil
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>The month's first day.</summary>
+    public DateOnly MonthStart { get; set; }
+
+    /// <summary>The class's name as the pupil had it when entered ("7-B"); one row per class and month.</summary>
+    public string ClassName { get; set; } = string.Empty;
+
+    public string StudentId { get; set; } = string.Empty;
+
+    /// <summary>users.id of who entered it.</summary>
+    public string CreatedBy { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>users.id of who approved (and so sent) it; null — still a draft, editable.</summary>
+    public string? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+
+    /// <summary>The date printed above "Sana:" — the approval day.</summary>
+    public DateOnly? YorliqDate { get; set; }
+
+    /// <summary>Chats the tashakkurnoma reached / did not / the pupil has no parent in the bot (1).</summary>
     public int Sent { get; set; }
     public int Failed { get; set; }
     public int NoTelegram { get; set; }

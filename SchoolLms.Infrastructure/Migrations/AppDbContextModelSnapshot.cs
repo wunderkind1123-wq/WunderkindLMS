@@ -18,7 +18,7 @@ namespace SchoolLms.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1267,7 +1267,7 @@ namespace SchoolLms.Infrastructure.Migrations
 
                             t.HasCheckConstraint("ck_auto_message_rules_day", "day_of_month between 1 and 28");
 
-                            t.HasCheckConstraint("ck_auto_message_rules_key", "key in ('absence','invoice','debt','birthday','payment','weekly_report','monthly_report','paid_on_time','certificate','olympiad_stage','olympiad_other','weekly_best') or key ~ '^c_[0-9a-f]{8}$'");
+                            t.HasCheckConstraint("ck_auto_message_rules_key", "key in ('absence','invoice','debt','birthday','payment','weekly_report','monthly_report','paid_on_time','certificate','olympiad_stage','olympiad_other','weekly_best','monthly_best') or key ~ '^c_[0-9a-f]{8}$'");
 
                             t.HasCheckConstraint("ck_auto_message_rules_min", "min_amount >= 0");
 
@@ -8427,6 +8427,76 @@ namespace SchoolLms.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SchoolLms.Domain.MonthlyBestPupil", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("approved_by");
+
+                    b.Property<string>("ClassName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("class_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("Failed")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed");
+
+                    b.Property<DateOnly>("MonthStart")
+                        .HasColumnType("date")
+                        .HasColumnName("month_start");
+
+                    b.Property<int>("NoTelegram")
+                        .HasColumnType("integer")
+                        .HasColumnName("no_telegram");
+
+                    b.Property<int>("Sent")
+                        .HasColumnType("integer")
+                        .HasColumnName("sent");
+
+                    b.Property<string>("StudentId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateOnly?>("YorliqDate")
+                        .HasColumnType("date")
+                        .HasColumnName("yorliq_date");
+
+                    b.HasKey("Id")
+                        .HasName("pk_monthly_best_pupils");
+
+                    b.HasIndex("StudentId")
+                        .HasDatabaseName("ix_monthly_best_pupils_student_id");
+
+                    b.HasIndex("MonthStart", "ClassName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_monthly_best_pupils_month_start_class_name");
+
+                    b.ToTable("monthly_best_pupils", (string)null);
+                });
+
             modelBuilder.Entity("SchoolLms.Domain.NewsItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -15112,6 +15182,16 @@ namespace SchoolLms.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_monitoring_tests_subjects_subject_id");
+                });
+
+            modelBuilder.Entity("SchoolLms.Domain.MonthlyBestPupil", b =>
+                {
+                    b.HasOne("SchoolLms.Domain.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_monthly_best_pupils_students_student_id");
                 });
 
             modelBuilder.Entity("SchoolLms.Domain.NewsItem", b =>

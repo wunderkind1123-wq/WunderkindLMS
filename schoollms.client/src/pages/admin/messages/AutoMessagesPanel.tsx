@@ -46,6 +46,7 @@ const EVENT_WHEN: Record<string, string> = {
   olympiad_stage: 'Olimpiada natijasi kiritilib, «Ota-onaga xabar» belgilanganda',
   olympiad_other: 'Olimpiada natijasi kiritilib, «Ota-onaga xabar» belgilanganda',
   weekly_best: "«Namunali o'quvchilar» ro'yxati tasdiqlanganda",
+  monthly_best: "«Oyning namunalilari» ro'yxati tasdiqlanganda",
 }
 
 const VIEWS = [

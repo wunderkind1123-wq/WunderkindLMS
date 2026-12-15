@@ -61,6 +61,10 @@ export const TITLES: Record<BuiltInAutoMessageKey, { title: string; hint: string
     title: "Haftaning namunali o'quvchisi",
     hint: "«Namunali o'quvchilar» oynasida hafta ro'yxati tasdiqlanganda — har o'quvchining ota-onasiga ismi yozilgan Faxriy yorliq rasmi bilan.",
   },
+  monthly_best: {
+    title: "Oyning namunali o'quvchisi",
+    hint: "«Oyning namunalilari» oynasida oy ro'yxati tasdiqlanganda — har o'quvchining ota-onasiga ismi yozilgan Tashakkurnoma rasmi bilan.",
+  },
 }
 
 export const SCHEDULES: { key: AutoMessageSchedule; label: string }[] = [

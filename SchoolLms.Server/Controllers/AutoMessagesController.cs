@@ -66,6 +66,7 @@ public class AutoMessagesController(
         [AutoMessageKind.OlympiadStage] = "Olimpiada g'olibi (bosqich)",
         [AutoMessageKind.OlympiadOther] = "Olimpiada g'olibi (boshqa olimpiada)",
         [AutoMessageKind.WeeklyBest] = "Haftaning namunali o'quvchisi",
+        [AutoMessageKind.MonthlyBest] = "Oyning namunali o'quvchisi",
     };
 
     private static readonly IReadOnlyDictionary<string, string> StatusTitles = new Dictionary<string, string>
@@ -383,6 +384,8 @@ public class AutoMessagesController(
             var v = MadeUpValues();
             photos = [new TelegramPhoto("faxriy-yorliq.png", "image/png", FaxriyYorliqDocument.Png(v["{fish}"], v["{sinf}"], AppClock.Today))];
         }
+        else if (key == AutoMessageKind.MonthlyBest)
+            photos = [new TelegramPhoto("tashakkurnoma.png", "image/png", TashakkurnomaDocument.Png(MadeUpValues()["{fish}"], AppClock.Today))];
 
         var sent = 0;
         foreach (var chat in chats)

@@ -17,13 +17,14 @@ const TABS = [
   { key: 'broadcast', label: "E'lonlar" },
   { key: 'auto', label: 'Avtomatik xabarlar' },
   { key: 'best', label: "Namunali o'quvchilar" },
+  { key: 'best-month', label: "Oyning namunalilari" },
 ] as const
 
 export function MessagesPage() {
   const [classes, setClasses] = useState<MessageClass[]>([])
   const [loading, setLoading] = useState(true)
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'auto' ? 'auto' : params.get('tab') === 'best' ? 'best' : 'broadcast'
+  const tab = TABS.find((t) => t.key === params.get('tab'))?.key ?? 'broadcast'
 
   useEffect(() => {
     getMessageClasses()
@@ -57,7 +58,9 @@ export function MessagesPage() {
       {tab === 'auto' ? (
         <AutoMessagesPanel />
       ) : tab === 'best' ? (
-        <WeeklyBestPanel />
+        <WeeklyBestPanel key="week" period="week" />
+      ) : tab === 'best-month' ? (
+        <WeeklyBestPanel key="month" period="month" />
       ) : loading ? (
         <Loader label="Yuklanmoqda..." />
       ) : (

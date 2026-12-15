@@ -24,6 +24,17 @@ internal static class AutoMessagesModel
             e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        // "Oyning eng namunali o'quvchisi" (2026-12-15): one pupil per class per month.
+        b.Entity<MonthlyBestPupil>(e =>
+        {
+            e.ToTable("monthly_best_pupils");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.MonthStart, x.ClassName }).IsUnique();
+            e.Property(x => x.ClassName).HasMaxLength(50);
+            e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<AutoMessageRule>(e =>
         {
             e.ToTable("auto_message_rules", t =>
@@ -32,7 +43,7 @@ internal static class AutoMessagesModel
                 // the built-in rules have none.
                 t.HasCheckConstraint("ck_auto_message_rules_key",
                     "key in ('absence','invoice','debt','birthday','payment','weekly_report','monthly_report'," +
-                    "'paid_on_time','certificate','olympiad_stage','olympiad_other','weekly_best') or key ~ '^c_[0-9a-f]{8}$'");
+                    "'paid_on_time','certificate','olympiad_stage','olympiad_other','weekly_best','monthly_best') or key ~ '^c_[0-9a-f]{8}$'");
                 t.HasCheckConstraint("ck_auto_message_rules_schedule",
                     "(key ~ '^c_' and schedule in ('once','daily','weekly','monthly')) or (key !~ '^c_' and schedule is null)");
                 t.HasCheckConstraint("ck_auto_message_rules_audience",

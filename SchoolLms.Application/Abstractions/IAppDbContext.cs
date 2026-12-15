@@ -281,6 +281,7 @@ public interface IAppDbContext
     DbSet<AutoMessageRule> AutoMessageRules { get; }
     DbSet<AutoMessageLogEntry> AutoMessageLog { get; }
     DbSet<WeeklyBestPupil> WeeklyBestPupils { get; }
+    DbSet<MonthlyBestPupil> MonthlyBestPupils { get; }
     /// <summary>Pupils' leaderboard: reasons and points added by hand (2026-11-08).</summary>
     DbSet<LeaderboardReason> LeaderboardReasons { get; }
     DbSet<LeaderboardAward> LeaderboardAwards { get; }

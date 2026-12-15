@@ -268,6 +268,67 @@ public class AchievementMessagesTests(ApiFixture fixture) : IAsyncLifetime
         Assert.NotNull(await service.YorliqAsync(rows[0].Id));
     }
 
+    // =====================================================================
+    //  Oyning namunali o'quvchisi (2026-12-15)
+    // =====================================================================
+
+    [Fact]
+    public void Tashakkurnoma_rasmi_chiziladi()
+    {
+        var png = TashakkurnomaDocument.Png("Aliyev Ali Valiyevich", new DateOnly(2026, 12, 15));
+        Assert.True(png.Length > 50_000);
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47], png[..4]);
+        if (Environment.GetEnvironmentVariable("TASHAKKURNOMA_SAMPLE") is { Length: > 0 } path) File.WriteAllBytes(path, png);
+    }
+
+    [Theory]
+    [InlineData("2026-12-01", "2026-12-01", "Dekabr 2026")]
+    [InlineData("2026-11-30", "2026-11-01", "Noyabr 2026")]
+    public void Oy_birinchi_kundan(string day, string first, string label)
+    {
+        var f = MonthlyBestService.MonthOf(DateOnly.Parse(day));
+        Assert.Equal((DateOnly.Parse(first), label), (f, MonthlyBestService.MonthLabel(f)));
+    }
+
+    [Fact]
+    public async Task Oyning_namunali_oquvchisi_tashakkurnoma_bilan_bir_marta()
+    {
+        var db = await FreshAsync("ach_monthly_best");
+        var ali = Pupil("Aliyev Ali Valiyevich", "7-B");
+        var other = Pupil("Boshqa Sinf", "6-A");
+        db.Students.AddRange(ali, other);
+        db.TelegramRegistrations.Add(new TelegramRegistration { StudentId = ali.Id, ChatId = 1201 });
+        await db.SaveChangesAsync();
+
+        var handler = new RecordingHandler();
+        var service = new MonthlyBestService(db,
+            new AchievementMessenger(db, Telegram(handler), NullLogger<AchievementMessenger>.Instance));
+        var first = new DateOnly(2026, 11, 1);
+
+        Assert.Null(await service.SetAsync(first, "7-B", ali.Id, "u1"));
+        Assert.Contains("sinfida emas", await service.SetAsync(first, "7-B", other.Id, "u1"));
+        Assert.Contains("o'chiq", (await service.ApproveAsync(first, "u2")).Error);
+
+        var rule = await db.AutoMessageRules.SingleAsync(r => r.Key == AutoMessageKind.MonthlyBest);
+        rule.Enabled = true;
+        await db.SaveChangesAsync();
+
+        var r = await service.ApproveAsync(first, "u2");
+        Assert.Equal((1, 1, 0, 0, (string?)null), (r.Pupils, r.Sent, r.Failed, r.NoTelegram, r.Error));
+        Assert.Equal("/sendPhoto", Assert.Single(handler.Requests)[^10..]);
+        var text = Assert.Single(handler.Texts);
+        Assert.Contains("oyning eng namunali o'quvchisi", text);
+        Assert.Contains("Noyabr oyida", text);
+
+        // sent — final; the weekly list is untouched
+        Assert.NotNull((await service.ApproveAsync(first, "u2")).Error);
+        Assert.Contains("yuborilgan", await service.SetAsync(first, "7-B", null, "u1"));
+        Assert.Single(handler.Requests);
+        Assert.Empty(await db.WeeklyBestPupils.AsNoTracking().ToListAsync());
+        var row = await db.MonthlyBestPupils.AsNoTracking().SingleAsync();
+        Assert.NotNull(await service.TashakkurnomaAsync(row.Id));
+    }
+
 
     // =====================================================================
     //  Menga sinov yuborish

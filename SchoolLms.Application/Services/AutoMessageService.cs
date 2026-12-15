@@ -96,6 +96,9 @@ public sealed partial class AutoMessageService(
             "**Olimpiada g'olibi!**\n\nHurmatli ota-ona, farzandingiz {ism} **{fan}** fanidan «**{olimpiada}**» olimpiadasida **{orin}-o'rinni** egalladi!\nBu — farzandingiz, ustozi va sizning birgalikdagi mehnatingiz samarasi.\nFarzandingiz bilan faxrlanamiz!\n\nHurmat bilan, Wunderkind maktabi jamoasi.",
         [AutoMessageKind.WeeklyBest] =
             "**Tabriklaymiz — farzandingiz haftaning eng namunali o'quvchisi!**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) namunali xulq-atvori, darslardagi faol ishtiroki, bilimga intilishi va intizomi uchun yakunlangan haftada «**Haftaning eng namunali o'quvchisi**» deb e'tirof etildi va Faxriy yorliq bilan taqdirlandi!\nFarzandingizni uyda ham albatta maqtab qo'ying — bu uning uchun eng katta mukofot!\nBu yutuqda sizning qo'llab-quvvatlashingiz ham katta o'rin tutadi — rahmat!\nFarzandingiz bilan faxrlanamiz!\n\nHurmat bilan, Wunderkind maktabi jamoasi.",
+        // The Tashakkurnoma's own wording (client's blank, 2026-12-15).
+        [AutoMessageKind.MonthlyBest] =
+            "**Tabriklaymiz — farzandingiz oyning eng namunali o'quvchisi!**\n\nHurmatli ota-ona, farzandingiz {fish} ({sinf}) {oy} oyida namunali o'qishi, o'z ustida tinmay ishlashi, darslarda faol ishtirok etishi va tengqurlariga o'rnak bo'la olgani hamda fanlarni o'zlashtirishda sinfdagi eng yuqori natijalarni qayd etgani uchun «**Oyning eng namunali o'quvchisi**» deb e'tirof etildi va Tashakkurnoma bilan taqdirlandi!\nUshbu tashakkurnoma sizga ham — farzandingiz ta'limi va tarbiyasiga qo'shgan beqiyos hissangiz uchun e'lon qilinadi. Rahmat!\nFarzandingiz bilan faxrlanamiz!\n\nHurmat bilan, Wunderkind maktabi jamoasi.",
     };
 
     /// <summary>
@@ -174,6 +177,10 @@ public sealed partial class AutoMessageService(
         AutoMessageKind.WeeklyBest =>
         [
             .. Common, new("{hafta}", "Hafta (08–13 dekabr 2026)", "Hafta"), SendDay,
+        ],
+        AutoMessageKind.MonthlyBest =>
+        [
+            .. Common, new("{oy}", "Oy nomi (Noyabr)", "Oy"), SendDay,
         ],
         // Templates staff create (2026-10-26) also take the announcement's money and phone tokens.
         _ when AutoMessageKind.IsCustom(key) =>

@@ -200,6 +200,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AutoMessageRule> AutoMessageRules => Set<AutoMessageRule>();
     public DbSet<AutoMessageLogEntry> AutoMessageLog => Set<AutoMessageLogEntry>();
     public DbSet<WeeklyBestPupil> WeeklyBestPupils => Set<WeeklyBestPupil>();
+    public DbSet<MonthlyBestPupil> MonthlyBestPupils => Set<MonthlyBestPupil>();
     public DbSet<AutoMessageRun> AutoMessageRuns => Set<AutoMessageRun>();
     // O'quvchilar leaderboardi — qo'lda qo'shilgan ballar (2026-11-08). Konfiguratsiya: LeaderboardModel.cs.
     public DbSet<LeaderboardReason> LeaderboardReasons => Set<LeaderboardReason>();

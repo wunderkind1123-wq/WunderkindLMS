@@ -148,6 +148,7 @@ public sealed class AchievementMessenger(IAppDbContext db, TelegramService teleg
         AutoMessageKind.OlympiadStage => "Olimpiada g'olibi (bosqich)",
         AutoMessageKind.OlympiadOther => "Olimpiada g'olibi (boshqa olimpiada)",
         AutoMessageKind.WeeklyBest => "Haftaning namunali o'quvchisi",
+        AutoMessageKind.MonthlyBest => "Oyning namunali o'quvchisi",
         _ => ruleKey,
     };
 

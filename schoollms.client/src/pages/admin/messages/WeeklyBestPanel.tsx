@@ -15,8 +15,15 @@ import {
   getWeeklyBest,
   setWeeklyBest,
   weeklyBestYorliqUrl,
-  type WeeklyBestWeek,
+  type WeeklyBestApproveResult,
+  type WeeklyBestRow,
 } from '@/api/services/weeklyBest'
+import {
+  approveMonthlyBest,
+  getMonthlyBest,
+  monthlyBestTashakkurnomaUrl,
+  setMonthlyBest,
+} from '@/api/services/monthlyBest'
 import { apiError } from '@/api/services/blocks'
 import { Button } from '@/components/ui/Button'
 import { Loader } from '@/components/ui/Loader'
@@ -31,8 +38,63 @@ function shift(day: string, days: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-export function WeeklyBestPanel() {
-  const [week, setWeek] = useState<WeeklyBestWeek | null>(null)
+/** "yyyy-MM-01" ± n oy. */
+function shiftMonth(first: string, months: number): string {
+  const [y, m] = first.split('-').map(Number)
+  const d = new Date(y, m - 1 + months, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
+}
+
+/** Hafta yoki oy ro'yxati — ekran bir xil, farqi davri, hujjati va matnlarida. */
+interface Period {
+  start: string
+  label: string
+  ruleEnabled: boolean
+  rows: WeeklyBestRow[]
+}
+
+const PERIODS = {
+  // Haftaning eng namunali o'quvchisi + Faxriy yorliq (2026-12-10).
+  week: {
+    load: async (start?: string): Promise<Period> => {
+      const d = await getWeeklyBest(start)
+      return { start: d.weekStart, label: d.weekLabel, ruleEnabled: d.ruleEnabled, rows: d.rows }
+    },
+    set: setWeeklyBest,
+    imageUrl: weeklyBestYorliqUrl,
+    approve: approveWeeklyBest as (start: string) => Promise<WeeklyBestApproveResult>,
+    step: (start: string, dir: number) => shift(start, 7 * dir),
+    unit: 'hafta',
+    prev: 'Oldingi hafta',
+    next: 'Keyingi hafta',
+    rule: "Haftaning namunali o'quvchisi",
+    column: "Haftaning namunali o'quvchisi",
+    doc: 'Faxriy yorliq',
+    docColumn: 'Yorliq',
+  },
+  // Oyning eng namunali o'quvchisi + Tashakkurnoma (2026-12-15).
+  month: {
+    load: async (start?: string): Promise<Period> => {
+      const d = await getMonthlyBest(start)
+      return { start: d.monthStart, label: d.monthLabel, ruleEnabled: d.ruleEnabled, rows: d.rows }
+    },
+    set: setMonthlyBest,
+    imageUrl: monthlyBestTashakkurnomaUrl,
+    approve: approveMonthlyBest,
+    step: shiftMonth,
+    unit: 'oy',
+    prev: 'Oldingi oy',
+    next: 'Keyingi oy',
+    rule: "Oyning namunali o'quvchisi",
+    column: "Oyning namunali o'quvchisi",
+    doc: 'Tashakkurnoma',
+    docColumn: 'Tashakkurnoma',
+  },
+} as const
+
+export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PERIODS }) {
+  const cfg = PERIODS[period]
+  const [week, setWeek] = useState<Period | null>(null)
   const [weekStart, setWeekStart] = useState<string | undefined>(undefined)
   const [students, setStudents] = useState<Student[]>([])
   const [busyClass, setBusyClass] = useState('')
@@ -44,13 +106,13 @@ export function WeeklyBestPanel() {
 
   const load = useCallback(async (w?: string) => {
     try {
-      const data = await getWeeklyBest(w)
+      const data = await cfg.load(w)
       setWeek(data)
-      setWeekStart(data.weekStart)
+      setWeekStart(data.start)
     } catch (e) {
       setError(apiError(e, "Ro'yxat yuklanmadi"))
     }
-  }, [])
+  }, [cfg])
 
   useEffect(() => {
     load()
@@ -68,12 +130,12 @@ export function WeeklyBestPanel() {
     return map
   }, [students])
 
-  const go = (days: number) => {
+  const go = (dir: number) => {
     if (!weekStart) return
     setConfirming(false)
     setNotice('')
     setError('')
-    load(shift(weekStart, days))
+    load(cfg.step(weekStart, dir))
   }
 
   const choose = async (className: string, studentId: string) => {
@@ -82,7 +144,7 @@ export function WeeklyBestPanel() {
     setError('')
     setConfirming(false)
     try {
-      await setWeeklyBest(weekStart, className, studentId || null)
+      await cfg.set(weekStart, className, studentId || null)
       await load(weekStart)
     } catch (e) {
       setError(apiError(e, 'Saqlanmadi'))
@@ -93,9 +155,9 @@ export function WeeklyBestPanel() {
 
   const showYorliq = async (id: string, title: string) => {
     try {
-      setPreview({ url: await weeklyBestYorliqUrl(id), title })
+      setPreview({ url: await cfg.imageUrl(id), title })
     } catch (e) {
-      setError(apiError(e, 'Yorliq ochilmadi'))
+      setError(apiError(e, `${cfg.doc} ochilmadi`))
     }
   }
 
@@ -109,7 +171,7 @@ export function WeeklyBestPanel() {
     setSending(true)
     setError('')
     try {
-      const r = await approveWeeklyBest(weekStart)
+      const r = await cfg.approve(weekStart)
       const parts = [`${r.pupils} o'quvchi`, `${r.sent} ta chatga yuborildi`]
       if (r.failed) parts.push(`${r.failed} tasiga yetmadi`)
       if (r.noTelegram) parts.push(`${r.noTelegram} o'quvchining ota-onasi botga ulanmagan`)
@@ -132,14 +194,14 @@ export function WeeklyBestPanel() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => go(-7)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Oldingi hafta">
+          <button type="button" onClick={() => go(-1)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title={cfg.prev}>
             <ChevronLeft className="h-4 w-4" />
           </button>
           <div className="min-w-[11rem] text-center">
-            <div className="text-sm font-semibold text-slate-800">{week.weekLabel}</div>
-            <div className="text-xs text-slate-400">hafta</div>
+            <div className="text-sm font-semibold text-slate-800">{week.label}</div>
+            <div className="text-xs text-slate-400">{cfg.unit}</div>
           </div>
-          <button type="button" onClick={() => go(7)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title="Keyingi hafta">
+          <button type="button" onClick={() => go(1)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" title={cfg.next}>
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -151,7 +213,7 @@ export function WeeklyBestPanel() {
 
       {!week.ruleEnabled && (
         <p className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-700">
-          «Haftaning namunali o'quvchisi» xabari o'chiq — ro'yxatni kiritsa bo'ladi, lekin yuborish uchun
+          «{cfg.rule}» xabari o'chiq — ro'yxatni kiritsa bo'ladi, lekin yuborish uchun
           Avtomatik xabarlar yorlig'ida uni yoqing.
         </p>
       )}
@@ -161,9 +223,9 @@ export function WeeklyBestPanel() {
           <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-400">
             <tr>
               <th className="px-4 py-2.5">Sinf</th>
-              <th className="px-4 py-2.5">Haftaning namunali o'quvchisi</th>
+              <th className="px-4 py-2.5">{cfg.column}</th>
               <th className="px-4 py-2.5">Holat</th>
-              <th className="px-4 py-2.5 text-right">Yorliq</th>
+              <th className="px-4 py-2.5 text-right">{cfg.docColumn}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -227,7 +289,7 @@ export function WeeklyBestPanel() {
         {confirming ? (
           <>
             <span className="text-sm text-slate-600">
-              {drafts.length} o'quvchining ota-onasiga Faxriy yorliq yuboriladi. Ishonchingiz komilmi?
+              {drafts.length} o'quvchining ota-onasiga {cfg.doc} yuboriladi. Ishonchingiz komilmi?
             </span>
             <Button variant="secondary" onClick={() => setConfirming(false)} disabled={sending}>
               Yo'q
@@ -245,7 +307,7 @@ export function WeeklyBestPanel() {
 
       {preview && (
         <Modal open onClose={closePreview} title={preview.title} size="xl">
-          <img src={preview.url} alt="Faxriy yorliq" className="w-full rounded-lg border border-slate-100" />
+          <img src={preview.url} alt={cfg.doc} className="w-full rounded-lg border border-slate-100" />
         </Modal>
       )}
     </div>
