@@ -31,6 +31,9 @@ internal static class BestPupilLists
 {
     private sealed record Track(Guid Id, string Name);
 
+    /// <summary>A yo'nalish's pupils a week or a month: up to three (client, 2026-12-16 — "3 tagacha").</summary>
+    public const int PerTrack = 3;
+
     /// <summary>The rows: classes no yo'nalish feeds (grade order), then each active yo'nalish (by name).</summary>
     public static async Task<List<WeeklyBestRowDto>> RowsAsync(
         IAppDbContext db, IReadOnlyList<(IBestPupilRow Row, string FullName)> entered, CancellationToken ct)
@@ -59,22 +62,27 @@ internal static class BestPupilLists
                 ? Dto(e.Row, e.FullName, name, null)
                 : new WeeklyBestRowDto(null, name, null, name, null, null, false, null, 0, 0, 0, null));
 
-        var byTrack = entered.Where(e => e.Row.TrackGroupId is not null).ToDictionary(e => e.Row.TrackGroupId!.Value);
+        // Up to PerTrack pupils a yo'nalish (2026-12-16): its rows in the order entered, then one empty row to add
+        // the next while there is room.
+        var byTrack = entered.Where(e => e.Row.TrackGroupId is not null)
+            .GroupBy(e => e.Row.TrackGroupId!.Value).ToDictionary(g => g.Key, g => g.OrderBy(e => e.Row.CreatedAt).ToList());
         foreach (var t in tracks)
         {
             var candidates = byGroup.GetValueOrDefault(t.Id) ?? [];
-            list.Add(byTrack.TryGetValue(t.Id, out var e)
-                ? Dto(e.Row, e.FullName, t.Name, candidates)
-                : new WeeklyBestRowDto(null, "", t.Id, t.Name, null, null, false, null, 0, 0, 0, candidates));
+            var rows = byTrack.GetValueOrDefault(t.Id) ?? [];
+            foreach (var e in rows) list.Add(Dto(e.Row, e.FullName, t.Name, candidates));
+            if (rows.Count < PerTrack)
+                list.Add(new WeeklyBestRowDto(null, "", t.Id, t.Name, null, null, false, null, 0, 0, 0, candidates));
         }
-        // A yo'nalish archived since its row was entered.
+        // A yo'nalish archived since its rows were entered.
         var archived = byTrack.Keys.Except(ids).ToList();
         if (archived.Count > 0)
         {
             var names = await db.StudyGroups.AsNoTracking().Where(g => archived.Contains(g.Id))
                 .ToDictionaryAsync(g => g.Id, g => g.Name, ct);
             foreach (var id in archived)
-                list.Add(Dto(byTrack[id].Row, byTrack[id].FullName, names.GetValueOrDefault(id) ?? "Yo'nalish", []));
+            foreach (var e in byTrack[id])
+                list.Add(Dto(e.Row, e.FullName, names.GetValueOrDefault(id) ?? "Yo'nalish", []));
         }
         return list;
     }

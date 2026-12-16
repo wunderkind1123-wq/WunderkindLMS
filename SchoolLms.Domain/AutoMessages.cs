@@ -472,6 +472,7 @@ public interface IBestPupilRow
     string ClassName { get; }
     Guid? TrackGroupId { get; }
     string StudentId { get; }
+    DateTimeOffset CreatedAt { get; }
     DateTimeOffset? ApprovedAt { get; }
     int Sent { get; }
     int Failed { get; }

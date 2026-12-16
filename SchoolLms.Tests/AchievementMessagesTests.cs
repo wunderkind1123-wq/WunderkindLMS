@@ -309,18 +309,41 @@ public class AchievementMessagesTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal(["Valiyev Vali", "Samiyev Sami"], filoRow.Candidates!.Select(c => c.FullName));
 
         Assert.Contains("yo'nalishda emas", await service.SetAsync(first, "", other.Id, "u1", filo.Id));
-        Assert.Null(await service.SetAsync(first, "", vali.Id, "u1", filo.Id));
-        // One per yo'nalish: choosing again replaces the pupil (and the class stored with them).
+        // Up to three a yo'nalish (2026-12-16): no row id — a new row; the same pupil only once.
         Assert.Null(await service.SetAsync(first, "", sami.Id, "u1", filo.Id));
-        Assert.Equal("10-A", (await db.MonthlyBestPupils.AsNoTracking().SingleAsync()).ClassName);
-        Assert.Null(await service.SetAsync(first, "", vali.Id, "u1", filo.Id));
+        Assert.Contains("allaqachon tanlangan", await service.SetAsync(first, "", sami.Id, "u1", filo.Id));
+        var samiRow = await db.MonthlyBestPupils.AsNoTracking().SingleAsync();
+        Assert.Equal("10-A", samiRow.ClassName);
+        // With the row id — that row changes (and the class stored with it), no new row.
+        Assert.Null(await service.SetAsync(first, "", vali.Id, "u1", filo.Id, samiRow.Id));
+        Assert.Equal(("9-A", 1), ((await db.MonthlyBestPupils.AsNoTracking().SingleAsync()).ClassName, await db.MonthlyBestPupils.CountAsync()));
+        Assert.Null(await service.SetAsync(first, "", sami.Id, "u1", filo.Id));
+        Assert.Equal(2, await db.MonthlyBestPupils.CountAsync());
+
+        // The screen: Filologiya's two rows, then one row to add the third; Tabiiy fanlar — its empty row.
+        var rows = (await service.MonthAsync(first)).Rows.Where(x => x.GroupId == filo.Id).ToList();
+        Assert.Equal([true, true, false], rows.Select(x => x.Id is not null));
+
+        // The fourth is refused (two more members make room to try).
+        var a = Pupil("Uchinchi A", "9-A"); var b = Pupil("Tortinchi B", "10-A");
+        db.Students.AddRange(a, b);
+        await db.SaveChangesAsync();
+        db.StudyGroupMembers.AddRange(Member(filo, a), Member(filo, b));
+        await db.SaveChangesAsync();
+        Assert.Null(await service.SetAsync(first, "", a.Id, "u1", filo.Id));
+        Assert.Equal(3, (await service.MonthAsync(first)).Rows.Count(x => x.GroupId == filo.Id));
+        Assert.Contains("ko'pi bilan 3", await service.SetAsync(first, "", b.Id, "u1", filo.Id));
+        var aRow = await db.MonthlyBestPupils.AsNoTracking().SingleAsync(x => x.StudentId == a.Id);
+        Assert.Null(await service.SetAsync(first, "", null, "u1", filo.Id, aRow.Id));   // cleared
+        Assert.Equal(2, await db.MonthlyBestPupils.CountAsync());
 
         (await db.AutoMessageRules.SingleAsync(r => r.Key == AutoMessageKind.MonthlyBest)).Enabled = true;
         await db.SaveChangesAsync();
         var r = await service.ApproveAsync(first, "u2");
-        Assert.Equal((1, 1), (r.Pupils, r.Sent));
+        Assert.Equal((2, 1), (r.Pupils, r.Sent));   // Sami's parents are not in the bot
         Assert.Contains("Valiyev Vali (9-A, Filologiya yo'nalishi)", Assert.Single(handler.Texts));
-        Assert.Contains("yuborilgan", await service.SetAsync(first, "", sami.Id, "u1", filo.Id));
+        var valiRow = await db.MonthlyBestPupils.AsNoTracking().SingleAsync(x => x.StudentId == vali.Id);
+        Assert.Contains("yuborilgan", await service.SetAsync(first, "", sami.Id, "u1", filo.Id, valiRow.Id));
     }
 
     // =====================================================================

@@ -27,8 +27,10 @@ export async function setMonthlyBest(
   className: string,
   studentId: string | null,
   groupId: string | null = null,
+  /** Yo'nalishning avval kiritilgan qatori (almashtirish / o'chirish); null — yangisi (3 tagacha). */
+  rowId: string | null = null,
 ): Promise<void> {
-  await api.put('/admin/monthly-best', { month, className, studentId, groupId })
+  await api.put('/admin/monthly-best', { month, className, studentId, groupId, rowId })
 }
 
 /** Tashakkurnoma rasmi (PNG) — brauzerda ko'rsatish uchun object URL. */

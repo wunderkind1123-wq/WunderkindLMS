@@ -8502,9 +8502,9 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasDatabaseName("ix_monthly_best_pupils_month_start_class_name")
                         .HasFilter("track_group_id is null");
 
-                    b.HasIndex("MonthStart", "TrackGroupId")
+                    b.HasIndex("MonthStart", "TrackGroupId", "StudentId")
                         .IsUnique()
-                        .HasDatabaseName("ix_monthly_best_pupils_month_start_track_group_id")
+                        .HasDatabaseName("ix_monthly_best_pupils_month_start_track_group_id_student_id")
                         .HasFilter("track_group_id is not null");
 
                     b.ToTable("monthly_best_pupils", (string)null);
@@ -13672,9 +13672,9 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasDatabaseName("ix_weekly_best_pupils_week_start_class_name")
                         .HasFilter("track_group_id is null");
 
-                    b.HasIndex("WeekStart", "TrackGroupId")
+                    b.HasIndex("WeekStart", "TrackGroupId", "StudentId")
                         .IsUnique()
-                        .HasDatabaseName("ix_weekly_best_pupils_week_start_track_group_id")
+                        .HasDatabaseName("ix_weekly_best_pupils_week_start_track_group_id_student_id")
                         .HasFilter("track_group_id is not null");
 
                     b.ToTable("weekly_best_pupils", (string)null);

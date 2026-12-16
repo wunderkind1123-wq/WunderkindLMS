@@ -30,12 +30,13 @@ public class MonthlyBestController(MonthlyBestService service, AuditService audi
         await service.MonthAsync(First(month), ct);
 
     /// <param name="GroupId">A yo'nalish row (9–11, 2026-12-16); null — a class row.</param>
-    public sealed record SetRequest(string Month, string? ClassName, string? StudentId, Guid? GroupId = null);
+    /// <param name="RowId">The yo'nalish row entered before (change or clear); null — add one (up to three).</param>
+    public sealed record SetRequest(string Month, string? ClassName, string? StudentId, Guid? GroupId = null, Guid? RowId = null);
 
     [HttpPut]
     public async Task<IActionResult> Set(SetRequest req, CancellationToken ct)
     {
-        var error = await service.SetAsync(First(req.Month), req.ClassName ?? "", req.StudentId, Uid, req.GroupId, ct);
+        var error = await service.SetAsync(First(req.Month), req.ClassName ?? "", req.StudentId, Uid, req.GroupId, req.RowId, ct);
         return error is null ? NoContent() : BadRequest(new { message = error });
     }
 

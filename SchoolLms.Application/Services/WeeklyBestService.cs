@@ -45,13 +45,27 @@ public sealed class WeeklyBestService(IAppDbContext db, AchievementMessenger mes
     /// Puts <paramref name="studentId"/> as the pupil of the week of class <paramref name="className"/> — or, with
     /// <paramref name="groupId"/>, of that yo'nalish (null student — clears it). Error — Uzbek.
     /// </summary>
+    /// <param name="rowId">A yo'nalish row already entered (to change or clear); null — a new one, up to three.</param>
     public async Task<string?> SetAsync(DateOnly monday, string className, string? studentId, string userId,
-        Guid? groupId = null, CancellationToken ct = default)
+        Guid? groupId = null, Guid? rowId = null, CancellationToken ct = default)
     {
         className = (className ?? "").Trim();
         if (groupId is null && className.Length == 0) return "Sinfni tanlang";
-        var row = await db.WeeklyBestPupils.FirstOrDefaultAsync(w => w.WeekStart == monday &&
-            (groupId != null ? w.TrackGroupId == groupId : w.TrackGroupId == null && w.ClassName == className), ct);
+        var row = groupId is null
+            ? await db.WeeklyBestPupils.FirstOrDefaultAsync(w => w.WeekStart == monday && w.TrackGroupId == null && w.ClassName == className, ct)
+            : rowId is null ? null
+            : await db.WeeklyBestPupils.FirstOrDefaultAsync(w => w.Id == rowId && w.WeekStart == monday && w.TrackGroupId == groupId, ct);
+        if (groupId is not null && rowId is not null && row is null) return "Qator topilmadi — sahifani yangilang";
+        // A sent row says so first (below).
+        if (groupId is not null && row?.ApprovedAt is null && !string.IsNullOrWhiteSpace(studentId))
+        {
+            var others = await db.WeeklyBestPupils.AsNoTracking()
+                .Where(w => w.WeekStart == monday && w.TrackGroupId == groupId && w.Id != rowId)
+                .Select(w => w.StudentId).ToListAsync(ct);
+            if (others.Contains(studentId)) return "Bu o'quvchi bu yo'nalishda allaqachon tanlangan";
+            if (row is null && others.Count >= BestPupilLists.PerTrack)
+                return $"Bitta yo'nalishdan ko'pi bilan {BestPupilLists.PerTrack} ta o'quvchi";
+        }
         if (row?.ApprovedAt is not null)
             return groupId is null ? "Bu sinf yorlig'i allaqachon yuborilgan — o'zgartirib bo'lmaydi"
                                    : "Bu yo'nalish yorlig'i allaqachon yuborilgan — o'zgartirib bo'lmaydi";

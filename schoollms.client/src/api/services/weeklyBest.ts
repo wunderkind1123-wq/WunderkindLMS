@@ -52,8 +52,10 @@ export async function setWeeklyBest(
   className: string,
   studentId: string | null,
   groupId: string | null = null,
+  /** Yo'nalishning avval kiritilgan qatori (almashtirish / o'chirish); null — yangisi (3 tagacha). */
+  rowId: string | null = null,
 ): Promise<void> {
-  await api.put('/admin/weekly-best', { week, className, studentId, groupId })
+  await api.put('/admin/weekly-best', { week, className, studentId, groupId, rowId })
 }
 
 /** Yorliq rasmi (PNG) — brauzerda ko'rsatish uchun object URL. */

@@ -38,8 +38,11 @@ function shift(day: string, days: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-/** Qator kaliti: yo'nalish qatori — yo'nalish id'si, sinf qatori — sinf nomi. */
-const rowKey = (r: WeeklyBestRow) => r.groupId ?? `class:${r.className}`
+/**
+ * Qator kaliti. Yo'nalishda 3 tagacha qator bo'ladi (2026-12-16): kiritilgani — o'z id'si, bo'sh
+ * «qo'shish» qatori — yo'nalish id'si; sinf qatori — sinf nomi.
+ */
+const rowKey = (r: WeeklyBestRow) => (r.groupId ? (r.id ?? `new:${r.groupId}`) : `class:${r.className}`)
 
 /** "yyyy-MM-01" ± n oy. */
 function shiftMonth(first: string, months: number): string {
@@ -147,7 +150,7 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
     setError('')
     setConfirming(false)
     try {
-      await cfg.set(weekStart, row.groupId ? '' : row.className, studentId || null, row.groupId)
+      await cfg.set(weekStart, row.groupId ? '' : row.className, studentId || null, row.groupId, row.groupId ? row.id : null)
       await load(weekStart)
     } catch (e) {
       setError(apiError(e, 'Saqlanmadi'))
@@ -192,6 +195,8 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
 
   const drafts = week.rows.filter((r) => r.id && !r.approved)
   const sentRows = week.rows.filter((r) => r.approved)
+  // Sinflar va yo'nalishlar soni (yo'nalishning bo'sh «qo'shish» qatorlari hisobga kirmaydi).
+  const units = new Set(week.rows.map((r) => r.groupId ?? `class:${r.className}`)).size
 
   return (
     <div className="space-y-4">
@@ -209,7 +214,7 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
           </button>
         </div>
         <div className="text-sm text-slate-500">
-          Kiritilgan: <b className="text-slate-700">{drafts.length + sentRows.length}</b> / {week.rows.length}
+          Kiritilgan: <b className="text-slate-700">{drafts.length + sentRows.length}</b> o'quvchi · {units} ta sinf/yo'nalish
           {sentRows.length > 0 && <> · yuborilgan: <b className="text-emerald-600">{sentRows.length}</b></>}
         </div>
       </div>
@@ -232,14 +237,23 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {week.rows.map((r) => {
-              // Yo'nalish qatorida — yo'nalish a'zolari (sinfi bilan), sinf qatorida — sinf o'quvchilari.
+            {week.rows.map((r, i) => {
+              // Yo'nalish qatorida — yo'nalish a'zolari (sinfi bilan), shu yo'nalishning boshqa qatorlarida
+              // tanlanganlarsiz; sinf qatorida — sinf o'quvchilari.
+              const takenInTrack = new Set(
+                week.rows.filter((o) => o.groupId && o.groupId === r.groupId && o !== r && o.studentId).map((o) => o.studentId),
+              )
               const pupils = r.groupId
-                ? (r.candidates ?? []).map((c) => ({ id: c.id, text: `${c.fullName} (${c.className})` }))
+                ? (r.candidates ?? [])
+                    .filter((c) => !takenInTrack.has(c.id))
+                    .map((c) => ({ id: c.id, text: `${c.fullName} (${c.className})` }))
                 : (byClass.get(r.className.trim().toLowerCase()) ?? []).map((s) => ({ id: s.id, text: s.fullName }))
+              // Yo'nalish nomi faqat uning birinchi qatorida; keyingilari — bo'sh joy (bitta guruh bo'lib ko'rinadi).
+              const firstOfTrack = !r.groupId || week.rows[i - 1]?.groupId !== r.groupId
+              const isAddRow = !!r.groupId && !r.id
               return (
                 <tr key={rowKey(r)}>
-                  <td className="px-4 py-2.5 font-medium text-slate-700">{r.label}</td>
+                  <td className="px-4 py-2.5 font-medium text-slate-700">{firstOfTrack ? r.label : ''}</td>
                   <td className="px-4 py-2.5">
                     {r.approved ? (
                       <span className="text-slate-700">
@@ -253,7 +267,9 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
                         onChange={(e) => choose(r, e.target.value)}
                         className="w-full max-w-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 focus:border-brand-400 focus:outline-none"
                       >
-                        <option value="">— tanlanmagan —</option>
+                        <option value="">
+                          {isAddRow && !firstOfTrack ? "+ yana o'quvchi qo'shish" : isAddRow ? '— tanlanmagan —' : r.groupId ? "— olib tashlash —" : '— tanlanmagan —'}
+                        </option>
                         {pupils.map((s) => (
                           <option key={s.id} value={s.id}>
                             {s.text}
