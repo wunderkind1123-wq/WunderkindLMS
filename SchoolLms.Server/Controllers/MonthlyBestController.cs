@@ -29,12 +29,13 @@ public class MonthlyBestController(MonthlyBestService service, AuditService audi
     public async Task<ActionResult<MonthlyBestMonthDto>> Month([FromQuery] string? month, CancellationToken ct) =>
         await service.MonthAsync(First(month), ct);
 
-    public sealed record SetRequest(string Month, string ClassName, string? StudentId);
+    /// <param name="GroupId">A yo'nalish row (9–11, 2026-12-16); null — a class row.</param>
+    public sealed record SetRequest(string Month, string? ClassName, string? StudentId, Guid? GroupId = null);
 
     [HttpPut]
     public async Task<IActionResult> Set(SetRequest req, CancellationToken ct)
     {
-        var error = await service.SetAsync(First(req.Month), req.ClassName, req.StudentId, Uid, ct);
+        var error = await service.SetAsync(First(req.Month), req.ClassName ?? "", req.StudentId, Uid, req.GroupId, ct);
         return error is null ? NoContent() : BadRequest(new { message = error });
     }
 

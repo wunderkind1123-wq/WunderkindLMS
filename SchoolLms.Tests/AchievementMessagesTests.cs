@@ -268,6 +268,61 @@ public class AchievementMessagesTests(ApiFixture fixture) : IAsyncLifetime
         Assert.NotNull(await service.YorliqAsync(rows[0].Id));
     }
 
+    [Fact]
+    public async Task Yonalish_bor_sinf_yonalishlarga_bolinadi_xabarda_yonalish_nomi()
+    {
+        var db = await FreshAsync("ach_best_tracks");
+        var c7 = new SchoolClass { Name = "7-B", Grade = 7, Language = "uz" };
+        var c9 = new SchoolClass { Name = "9-A", Grade = 9, Language = "uz" };
+        var c10 = new SchoolClass { Name = "10-A", Grade = 10, Language = "uz" };
+        db.Classes.AddRange(c7, c9, c10);
+        var creator = new AppUser { FullName = "Admin", Role = Roles.Admin, Email = "admin.best" };
+        db.Users.Add(creator);
+        var filo = new StudyGroup { Name = "Filologiya yo'nalishi", IsTrack = true, CreatedBy = creator.Id, CreatedAt = AppClock.NowInstant };
+        var tabiiy = new StudyGroup { Name = "Tabiiy fanlar yo'nalishi", IsTrack = true, CreatedBy = creator.Id, CreatedAt = AppClock.NowInstant };
+        db.StudyGroups.AddRange(filo, tabiiy);
+        var vali = Pupil("Valiyev Vali", "9-A");
+        var sami = Pupil("Samiyev Sami", "10-A");
+        var other = Pupil("Boshqa Yonalish", "9-A");
+        db.Students.AddRange(vali, sami, other);
+        await db.SaveChangesAsync();
+        db.StudyGroupClasses.AddRange(
+            new StudyGroupClass { GroupId = filo.Id, ClassId = c9.Id }, new StudyGroupClass { GroupId = filo.Id, ClassId = c10.Id },
+            new StudyGroupClass { GroupId = tabiiy.Id, ClassId = c9.Id }, new StudyGroupClass { GroupId = tabiiy.Id, ClassId = c10.Id });
+        StudyGroupMember Member(StudyGroup g, Student s) => new()
+        {
+            GroupId = g.Id, StudentId = s.Id, JoinedOn = new DateOnly(2025, 9, 1), CreatedBy = creator.Id, CreatedAt = AppClock.NowInstant,
+        };
+        db.StudyGroupMembers.AddRange(Member(filo, vali), Member(filo, sami), Member(tabiiy, other));
+        db.TelegramRegistrations.Add(new TelegramRegistration { StudentId = vali.Id, ChatId = 1301 });
+        await db.SaveChangesAsync();
+
+        var handler = new RecordingHandler();
+        var service = new MonthlyBestService(db,
+            new AchievementMessenger(db, Telegram(handler), NullLogger<AchievementMessenger>.Instance));
+        var first = new DateOnly(2026, 11, 1);
+
+        // 7-B — its own row; 9-A and 10-A — none: one row per yo'nalish instead, with its members to choose from.
+        var month = await service.MonthAsync(first);
+        Assert.Equal(["7-B", "Filologiya yo'nalishi", "Tabiiy fanlar yo'nalishi"], month.Rows.Select(r => r.Label));
+        var filoRow = month.Rows.Single(r => r.GroupId == filo.Id);
+        Assert.Equal(["Valiyev Vali", "Samiyev Sami"], filoRow.Candidates!.Select(c => c.FullName));
+
+        Assert.Contains("yo'nalishda emas", await service.SetAsync(first, "", other.Id, "u1", filo.Id));
+        Assert.Null(await service.SetAsync(first, "", vali.Id, "u1", filo.Id));
+        // One per yo'nalish: choosing again replaces the pupil (and the class stored with them).
+        Assert.Null(await service.SetAsync(first, "", sami.Id, "u1", filo.Id));
+        Assert.Equal("10-A", (await db.MonthlyBestPupils.AsNoTracking().SingleAsync()).ClassName);
+        Assert.Null(await service.SetAsync(first, "", vali.Id, "u1", filo.Id));
+
+        (await db.AutoMessageRules.SingleAsync(r => r.Key == AutoMessageKind.MonthlyBest)).Enabled = true;
+        await db.SaveChangesAsync();
+        var r = await service.ApproveAsync(first, "u2");
+        Assert.Equal((1, 1), (r.Pupils, r.Sent));
+        Assert.Contains("Valiyev Vali (9-A, Filologiya yo'nalishi)", Assert.Single(handler.Texts));
+        Assert.Contains("yuborilgan", await service.SetAsync(first, "", sami.Id, "u1", filo.Id));
+    }
+
     // =====================================================================
     //  Oyning namunali o'quvchisi (2026-12-15)
     // =====================================================================

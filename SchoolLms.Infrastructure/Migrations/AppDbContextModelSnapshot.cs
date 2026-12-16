@@ -8480,6 +8480,10 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("student_id");
 
+                    b.Property<Guid?>("TrackGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("track_group_id");
+
                     b.Property<DateOnly?>("YorliqDate")
                         .HasColumnType("date")
                         .HasColumnName("yorliq_date");
@@ -8490,9 +8494,18 @@ namespace SchoolLms.Infrastructure.Migrations
                     b.HasIndex("StudentId")
                         .HasDatabaseName("ix_monthly_best_pupils_student_id");
 
+                    b.HasIndex("TrackGroupId")
+                        .HasDatabaseName("ix_monthly_best_pupils_track_group_id");
+
                     b.HasIndex("MonthStart", "ClassName")
                         .IsUnique()
-                        .HasDatabaseName("ix_monthly_best_pupils_month_start_class_name");
+                        .HasDatabaseName("ix_monthly_best_pupils_month_start_class_name")
+                        .HasFilter("track_group_id is null");
+
+                    b.HasIndex("MonthStart", "TrackGroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_monthly_best_pupils_month_start_track_group_id")
+                        .HasFilter("track_group_id is not null");
 
                     b.ToTable("monthly_best_pupils", (string)null);
                 });
@@ -13633,6 +13646,10 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("student_id");
 
+                    b.Property<Guid?>("TrackGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("track_group_id");
+
                     b.Property<DateOnly>("WeekStart")
                         .HasColumnType("date")
                         .HasColumnName("week_start");
@@ -13647,9 +13664,18 @@ namespace SchoolLms.Infrastructure.Migrations
                     b.HasIndex("StudentId")
                         .HasDatabaseName("ix_weekly_best_pupils_student_id");
 
+                    b.HasIndex("TrackGroupId")
+                        .HasDatabaseName("ix_weekly_best_pupils_track_group_id");
+
                     b.HasIndex("WeekStart", "ClassName")
                         .IsUnique()
-                        .HasDatabaseName("ix_weekly_best_pupils_week_start_class_name");
+                        .HasDatabaseName("ix_weekly_best_pupils_week_start_class_name")
+                        .HasFilter("track_group_id is null");
+
+                    b.HasIndex("WeekStart", "TrackGroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_weekly_best_pupils_week_start_track_group_id")
+                        .HasFilter("track_group_id is not null");
 
                     b.ToTable("weekly_best_pupils", (string)null);
                 });
@@ -15192,6 +15218,12 @@ namespace SchoolLms.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_monthly_best_pupils_students_student_id");
+
+                    b.HasOne("SchoolLms.Domain.StudyGroup", null)
+                        .WithMany()
+                        .HasForeignKey("TrackGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_monthly_best_pupils_study_groups_track_group_id");
                 });
 
             modelBuilder.Entity("SchoolLms.Domain.NewsItem", b =>
@@ -15909,6 +15941,12 @@ namespace SchoolLms.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_weekly_best_pupils_students_student_id");
+
+                    b.HasOne("SchoolLms.Domain.StudyGroup", null)
+                        .WithMany()
+                        .HasForeignKey("TrackGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_weekly_best_pupils_study_groups_track_group_id");
                 });
 
             modelBuilder.Entity("SchoolLms.Domain.Assignment", b =>

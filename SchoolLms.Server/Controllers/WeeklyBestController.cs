@@ -28,12 +28,13 @@ public class WeeklyBestController(WeeklyBestService service, AuditService audit,
     public async Task<ActionResult<WeeklyBestWeekDto>> Week([FromQuery] string? week, CancellationToken ct) =>
         await service.WeekAsync(Monday(week), ct);
 
-    public sealed record SetRequest(string Week, string ClassName, string? StudentId);
+    /// <param name="GroupId">A yo'nalish row (9–11, 2026-12-16); null — a class row.</param>
+    public sealed record SetRequest(string Week, string? ClassName, string? StudentId, Guid? GroupId = null);
 
     [HttpPut]
     public async Task<IActionResult> Set(SetRequest req, CancellationToken ct)
     {
-        var error = await service.SetAsync(Monday(req.Week), req.ClassName, req.StudentId, Uid, ct);
+        var error = await service.SetAsync(Monday(req.Week), req.ClassName ?? "", req.StudentId, Uid, req.GroupId, ct);
         return error is null ? NoContent() : BadRequest(new { message = error });
     }
 

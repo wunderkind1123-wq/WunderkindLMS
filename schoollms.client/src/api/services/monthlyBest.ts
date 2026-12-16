@@ -22,8 +22,13 @@ export async function getMonthlyBest(month?: string): Promise<MonthlyBestMonth> 
   return data
 }
 
-export async function setMonthlyBest(month: string, className: string, studentId: string | null): Promise<void> {
-  await api.put('/admin/monthly-best', { month, className, studentId })
+export async function setMonthlyBest(
+  month: string,
+  className: string,
+  studentId: string | null,
+  groupId: string | null = null,
+): Promise<void> {
+  await api.put('/admin/monthly-best', { month, className, studentId, groupId })
 }
 
 /** Tashakkurnoma rasmi (PNG) — brauzerda ko'rsatish uchun object URL. */

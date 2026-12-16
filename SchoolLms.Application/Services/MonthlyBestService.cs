@@ -31,37 +31,34 @@ public sealed class MonthlyBestService(IAppDbContext db, AchievementMessenger me
     /// <summary>"Dekabr 2026".</summary>
     public static string MonthLabel(DateOnly first) => $"{MonthName(first)} {first.Year}";
 
-    /// <summary>Every active class (in grade order) with its pupil for the month, if one is entered.</summary>
+    /// <summary>Every class and yo'nalish with its pupil for the month, if one is entered.</summary>
     public async Task<MonthlyBestMonthDto> MonthAsync(DateOnly first, CancellationToken ct = default)
     {
-        var classes = await db.Classes.AsNoTracking().Where(c => !c.IsArchived)
-            .OrderBy(c => c.Grade).ThenBy(c => c.Name).Select(c => c.Name).ToListAsync(ct);
-        var rows = await (from m in db.MonthlyBestPupils.AsNoTracking()
-                          join s in db.Students.AsNoTracking() on m.StudentId equals s.Id
-                          where m.MonthStart == first
-                          select new { m, s.FullName }).ToListAsync(ct);
-        var byClass = rows.ToDictionary(r => r.m.ClassName, StringComparer.OrdinalIgnoreCase);
-        var list = new List<WeeklyBestRowDto>();
-        foreach (var name in classes.Concat(rows.Select(r => r.m.ClassName)).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (byClass.TryGetValue(name, out var r))
-                list.Add(new WeeklyBestRowDto(r.m.Id, r.m.ClassName, r.m.StudentId, r.FullName, r.m.ApprovedAt is not null,
-                    r.m.ApprovedAt is { } at ? AppClock.ToLocal(at).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) : null,
-                    r.m.Sent, r.m.Failed, r.m.NoTelegram));
-            else list.Add(new WeeklyBestRowDto(null, name, null, null, false, null, 0, 0, 0));
-        }
+        var entered = (await (from m in db.MonthlyBestPupils.AsNoTracking()
+                              join s in db.Students.AsNoTracking() on m.StudentId equals s.Id
+                              where m.MonthStart == first
+                              select new { m, s.FullName }).ToListAsync(ct))
+            .Select(r => ((IBestPupilRow)r.m, r.FullName)).ToList();
         var enabled = await db.AutoMessageRules.AsNoTracking()
             .AnyAsync(r => r.Key == AutoMessageKind.MonthlyBest && r.Enabled, ct);
-        return new MonthlyBestMonthDto(first.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), MonthLabel(first), enabled, list);
+        return new MonthlyBestMonthDto(first.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), MonthLabel(first), enabled,
+            await BestPupilLists.RowsAsync(db, entered, ct));
     }
 
-    /// <summary>Puts <paramref name="studentId"/> as the class's pupil of the month (null — clears it). Error — Uzbek.</summary>
-    public async Task<string?> SetAsync(DateOnly first, string className, string? studentId, string userId, CancellationToken ct = default)
+    /// <summary>
+    /// Puts <paramref name="studentId"/> as the pupil of the month of class <paramref name="className"/> — or, with
+    /// <paramref name="groupId"/>, of that yo'nalish (null student — clears it). Error — Uzbek.
+    /// </summary>
+    public async Task<string?> SetAsync(DateOnly first, string className, string? studentId, string userId,
+        Guid? groupId = null, CancellationToken ct = default)
     {
         className = (className ?? "").Trim();
-        if (className.Length == 0) return "Sinfni tanlang";
-        var row = await db.MonthlyBestPupils.FirstOrDefaultAsync(m => m.MonthStart == first && m.ClassName == className, ct);
-        if (row?.ApprovedAt is not null) return "Bu sinf tashakkurnomasi allaqachon yuborilgan — o'zgartirib bo'lmaydi";
+        if (groupId is null && className.Length == 0) return "Sinfni tanlang";
+        var row = await db.MonthlyBestPupils.FirstOrDefaultAsync(m => m.MonthStart == first &&
+            (groupId != null ? m.TrackGroupId == groupId : m.TrackGroupId == null && m.ClassName == className), ct);
+        if (row?.ApprovedAt is not null)
+            return groupId is null ? "Bu sinf tashakkurnomasi allaqachon yuborilgan — o'zgartirib bo'lmaydi"
+                                   : "Bu yo'nalish tashakkurnomasi allaqachon yuborilgan — o'zgartirib bo'lmaydi";
 
         if (string.IsNullOrWhiteSpace(studentId))
         {
@@ -69,18 +66,20 @@ public sealed class MonthlyBestService(IAppDbContext db, AchievementMessenger me
             await db.SaveChangesAsync(ct);
             return null;
         }
-        var student = await db.Students.AsNoTracking().Where(s => s.Id == studentId)
-            .Select(s => new { s.ClassName, s.IsArchived }).FirstOrDefaultAsync(ct);
-        if (student is null || student.IsArchived) return "O'quvchi topilmadi";
-        if (!string.Equals((student.ClassName ?? "").Trim(), className, StringComparison.OrdinalIgnoreCase))
-            return $"O'quvchi {className} sinfida emas";
+        var (error, cls) = await BestPupilLists.CheckAsync(db, className, groupId, studentId, ct);
+        if (error is not null) return error;
 
         if (row is null)
             db.MonthlyBestPupils.Add(new MonthlyBestPupil
             {
-                MonthStart = first, ClassName = className, StudentId = studentId, CreatedBy = userId, CreatedAt = AppClock.NowInstant,
+                MonthStart = first, ClassName = cls, TrackGroupId = groupId, StudentId = studentId,
+                CreatedBy = userId, CreatedAt = AppClock.NowInstant,
             });
-        else row.StudentId = studentId;
+        else
+        {
+            row.StudentId = studentId;
+            row.ClassName = cls;
+        }
         await db.SaveChangesAsync(ct);
         return null;
     }
@@ -109,7 +108,7 @@ public sealed class MonthlyBestService(IAppDbContext db, AchievementMessenger me
         if (drafts.Count == 0) return new(0, 0, 0, 0, "Tasdiqlanadigan o'quvchi yo'q — avval ro'yxatni kiriting.");
 
         var today = AppClock.Today;
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["{oy}"] = MonthName(first) };
+        var tracks = await BestPupilLists.TrackNamesAsync(db, drafts.Select(d => d.Row.TrackGroupId), ct);
         int sent = 0, failed = 0, none = 0;
         foreach (var d in drafts)
         {
@@ -119,6 +118,11 @@ public sealed class MonthlyBestService(IAppDbContext db, AchievementMessenger me
             d.Row.YorliqDate = today;
             await db.SaveChangesAsync(ct);
 
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["{oy}"] = MonthName(first),
+                ["{sinf}"] = BestPupilLists.SinfOf(d.Row.ClassName, d.Row.TrackGroupId, tracks),
+            };
             var png = TashakkurnomaDocument.Png(d.FullName, today);
             var file = new AchievementFile(png, $"tashakkurnoma-{d.Row.ClassName}.png", "image/png");
             var r = await messenger.SendAsync(AutoMessageKind.MonthlyBest, d.Row.StudentId, values, file, d.Row.Id.ToString(), userId, ct);

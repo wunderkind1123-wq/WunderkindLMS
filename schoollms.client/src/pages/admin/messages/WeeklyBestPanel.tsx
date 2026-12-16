@@ -38,6 +38,9 @@ function shift(day: string, days: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
+/** Qator kaliti: yo'nalish qatori — yo'nalish id'si, sinf qatori — sinf nomi. */
+const rowKey = (r: WeeklyBestRow) => r.groupId ?? `class:${r.className}`
+
 /** "yyyy-MM-01" ± n oy. */
 function shiftMonth(first: string, months: number): string {
   const [y, m] = first.split('-').map(Number)
@@ -138,13 +141,13 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
     load(cfg.step(weekStart, dir))
   }
 
-  const choose = async (className: string, studentId: string) => {
+  const choose = async (row: WeeklyBestRow, studentId: string) => {
     if (!weekStart) return
-    setBusyClass(className)
+    setBusyClass(rowKey(row))
     setError('')
     setConfirming(false)
     try {
-      await cfg.set(weekStart, className, studentId || null)
+      await cfg.set(weekStart, row.groupId ? '' : row.className, studentId || null, row.groupId)
       await load(weekStart)
     } catch (e) {
       setError(apiError(e, 'Saqlanmadi'))
@@ -206,7 +209,7 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
           </button>
         </div>
         <div className="text-sm text-slate-500">
-          Kiritilgan: <b className="text-slate-700">{drafts.length + sentRows.length}</b> / {week.rows.length} sinf
+          Kiritilgan: <b className="text-slate-700">{drafts.length + sentRows.length}</b> / {week.rows.length}
           {sentRows.length > 0 && <> · yuborilgan: <b className="text-emerald-600">{sentRows.length}</b></>}
         </div>
       </div>
@@ -230,24 +233,30 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
           </thead>
           <tbody className="divide-y divide-slate-100">
             {week.rows.map((r) => {
-              const pupils = byClass.get(r.className.trim().toLowerCase()) ?? []
+              // Yo'nalish qatorida — yo'nalish a'zolari (sinfi bilan), sinf qatorida — sinf o'quvchilari.
+              const pupils = r.groupId
+                ? (r.candidates ?? []).map((c) => ({ id: c.id, text: `${c.fullName} (${c.className})` }))
+                : (byClass.get(r.className.trim().toLowerCase()) ?? []).map((s) => ({ id: s.id, text: s.fullName }))
               return (
-                <tr key={r.className}>
-                  <td className="px-4 py-2.5 font-medium text-slate-700">{r.className}</td>
+                <tr key={rowKey(r)}>
+                  <td className="px-4 py-2.5 font-medium text-slate-700">{r.label}</td>
                   <td className="px-4 py-2.5">
                     {r.approved ? (
-                      <span className="text-slate-700">{r.studentName}</span>
+                      <span className="text-slate-700">
+                        {r.studentName}
+                        {r.groupId && <span className="text-slate-400"> ({r.className})</span>}
+                      </span>
                     ) : (
                       <select
                         value={r.studentId ?? ''}
-                        disabled={busyClass === r.className}
-                        onChange={(e) => choose(r.className, e.target.value)}
+                        disabled={busyClass === rowKey(r)}
+                        onChange={(e) => choose(r, e.target.value)}
                         className="w-full max-w-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 focus:border-brand-400 focus:outline-none"
                       >
                         <option value="">— tanlanmagan —</option>
                         {pupils.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.fullName}
+                            {s.text}
                           </option>
                         ))}
                       </select>
@@ -268,7 +277,9 @@ export function WeeklyBestPanel({ period = 'week' }: { period?: keyof typeof PER
                     {r.id && (
                       <button
                         type="button"
-                        onClick={() => showYorliq(r.id!, `${r.className} — ${r.studentName ?? ''}`)}
+                        onClick={() =>
+                          showYorliq(r.id!, `${r.groupId ? `${r.label} · ${r.className}` : r.label} — ${r.studentName ?? ''}`)
+                        }
                         className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"
                       >
                         <Eye className="h-3.5 w-3.5" /> Ko'rish

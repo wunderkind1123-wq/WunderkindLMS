@@ -18,7 +18,10 @@ internal static class AutoMessagesModel
         {
             e.ToTable("weekly_best_pupils");
             e.HasKey(x => x.Id);
-            e.HasIndex(x => new { x.WeekStart, x.ClassName }).IsUnique();
+            // One pupil per class (1–8) or per yo'nalish (9–11, 2026-12-16) and week.
+            e.HasIndex(x => new { x.WeekStart, x.ClassName }).IsUnique().HasFilter("track_group_id is null");
+            e.HasIndex(x => new { x.WeekStart, x.TrackGroupId }).IsUnique().HasFilter("track_group_id is not null");
+            e.HasOne<StudyGroup>().WithMany().HasForeignKey(x => x.TrackGroupId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.ClassName).HasMaxLength(50);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
@@ -29,7 +32,9 @@ internal static class AutoMessagesModel
         {
             e.ToTable("monthly_best_pupils");
             e.HasKey(x => x.Id);
-            e.HasIndex(x => new { x.MonthStart, x.ClassName }).IsUnique();
+            e.HasIndex(x => new { x.MonthStart, x.ClassName }).IsUnique().HasFilter("track_group_id is null");
+            e.HasIndex(x => new { x.MonthStart, x.TrackGroupId }).IsUnique().HasFilter("track_group_id is not null");
+            e.HasOne<StudyGroup>().WithMany().HasForeignKey(x => x.TrackGroupId).OnDelete(DeleteBehavior.Cascade);
             e.Property(x => x.ClassName).HasMaxLength(50);
             e.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
             e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);

@@ -391,7 +391,7 @@ public class AutoMessageLogEntry
 /// the names to the deputy, who enters the week's list, looks at every yorliq and approves — the approval sends
 /// each pupil's parents the Faxriy yorliq with <see cref="AutoMessageKind.WeeklyBest"/>'s text.
 /// </summary>
-public class WeeklyBestPupil
+public class WeeklyBestPupil : IBestPupilRow
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
@@ -400,6 +400,12 @@ public class WeeklyBestPupil
 
     /// <summary>The class's name as the pupil had it when entered ("7-B"); one row per class and week.</summary>
     public string ClassName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 9–11: the yo'nalish (study_groups, is_track) the pupil is the best of (client, 2026-12-16 — "C variant": one
+    /// pupil per yo'nalish); null — a class row. <see cref="ClassName"/> then is the pupil's own class.
+    /// </summary>
+    public Guid? TrackGroupId { get; set; }
 
     public string StudentId { get; set; } = string.Empty;
 
@@ -424,7 +430,7 @@ public class WeeklyBestPupil
 /// "Oyning eng namunali o'quvchisi" (client, 2026-12-15): the weekly list's twin, one pupil per class per
 /// month. Approval sends each pupil's parents the Tashakkurnoma with <see cref="AutoMessageKind.MonthlyBest"/>'s text.
 /// </summary>
-public class MonthlyBestPupil
+public class MonthlyBestPupil : IBestPupilRow
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
@@ -433,6 +439,12 @@ public class MonthlyBestPupil
 
     /// <summary>The class's name as the pupil had it when entered ("7-B"); one row per class and month.</summary>
     public string ClassName { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 9–11: the yo'nalish (study_groups, is_track) the pupil is the best of (client, 2026-12-16 — "C variant": one
+    /// pupil per yo'nalish); null — a class row. <see cref="ClassName"/> then is the pupil's own class.
+    /// </summary>
+    public Guid? TrackGroupId { get; set; }
 
     public string StudentId { get; set; } = string.Empty;
 
@@ -451,4 +463,17 @@ public class MonthlyBestPupil
     public int Sent { get; set; }
     public int Failed { get; set; }
     public int NoTelegram { get; set; }
+}
+
+/// <summary>A row of the weekly or the monthly best pupils' list — what both lists' screens and rules share.</summary>
+public interface IBestPupilRow
+{
+    Guid Id { get; }
+    string ClassName { get; }
+    Guid? TrackGroupId { get; }
+    string StudentId { get; }
+    DateTimeOffset? ApprovedAt { get; }
+    int Sent { get; }
+    int Failed { get; }
+    int NoTelegram { get; }
 }
