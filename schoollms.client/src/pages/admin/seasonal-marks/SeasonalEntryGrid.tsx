@@ -334,6 +334,13 @@ function RowStatus({ state, canEdit }: { state: RowState; canEdit: boolean }) {
       </span>
     )
   }
+  if (state.row.absent) {
+    return (
+      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+        Testda qatnashmadi
+      </span>
+    )
+  }
   if (state.row.markId !== null) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-emerald-600">

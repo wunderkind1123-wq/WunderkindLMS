@@ -11075,6 +11075,10 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("id");
 
+                    b.Property<bool>("Absent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("absent");
+
                     b.Property<string>("ClassId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -11083,6 +11087,10 @@ namespace SchoolLms.Infrastructure.Migrations
                     b.Property<string>("Comment")
                         .HasColumnType("text")
                         .HasColumnName("comment");
+
+                    b.Property<int?>("CorrectCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_count");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
@@ -11111,6 +11119,10 @@ namespace SchoolLms.Infrastructure.Migrations
                     b.Property<int?>("Quarter")
                         .HasColumnType("integer")
                         .HasColumnName("quarter");
+
+                    b.Property<int?>("QuestionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("question_count");
 
                     b.Property<decimal?>("Score")
                         .HasPrecision(5, 2)
@@ -11156,13 +11168,15 @@ namespace SchoolLms.Infrastructure.Migrations
 
                     b.ToTable("seasonal_marks", null, t =>
                         {
+                            t.HasCheckConstraint("ck_seasonal_marks_absent", "not absent or (score is null and correct_count is null)");
+
                             t.HasCheckConstraint("ck_seasonal_marks_comment", "comment is null or char_length(btrim(comment)) >= 3");
 
                             t.HasCheckConstraint("ck_seasonal_marks_month", "month is null or month between 1 and 12");
 
                             t.HasCheckConstraint("ck_seasonal_marks_month_kind", "(period_kind = 'monthly') = (month is not null)");
 
-                            t.HasCheckConstraint("ck_seasonal_marks_not_empty", "score is not null or comment is not null");
+                            t.HasCheckConstraint("ck_seasonal_marks_not_empty", "score is not null or comment is not null or absent");
 
                             t.HasCheckConstraint("ck_seasonal_marks_period_kind", "period_kind in ('monthly','quarterly','yearly')");
 
@@ -11171,6 +11185,8 @@ namespace SchoolLms.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_seasonal_marks_quarter_kind", "(period_kind = 'quarterly') = (quarter is not null)");
 
                             t.HasCheckConstraint("ck_seasonal_marks_score", "score is null or (score >= 0 and score <= 100)");
+
+                            t.HasCheckConstraint("ck_seasonal_marks_test", "(correct_count is null) = (question_count is null) and (question_count is null or (question_count between 1 and 200 and correct_count between 0 and question_count))");
 
                             t.HasCheckConstraint("ck_seasonal_marks_year", "year between 2000 and 2100");
                         });

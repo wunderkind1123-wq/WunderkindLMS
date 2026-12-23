@@ -220,6 +220,26 @@ public class PortalExamResultsTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal(70m, result.Months.Single().TestPercent);
     }
 
+    /// <summary>Mijoz, 2026-12-23: testdan qolgan fan ota-onaga "Testda qatnashmadi" bo'lib ko'rinadi, o'rtachaga kirmaydi.</summary>
+    [Fact]
+    public async Task Testda_qatnashmagan_fan_belgilanadi_ortachaga_kirmaydi()
+    {
+        await using var db = await NewDbAsync("missed");
+        var w = await SeedAsync(db, grade: 5);
+        db.SeasonalMarks.AddRange(
+            new SeasonalMark { StudentId = w.Pupil, ClassId = w.Class, SubjectId = w.Math, PeriodKind = SeasonalPeriodKind.Monthly, Year = 2026, Month = 11, Score = 80m },
+            new SeasonalMark { StudentId = w.Pupil, ClassId = w.Class, SubjectId = w.History, PeriodKind = SeasonalPeriodKind.Monthly, Year = 2026, Month = 11, Absent = true });
+        await db.SaveChangesAsync();
+
+        var month = (await PortalExamResultsService.ForStudentAsync(db, w.Pupil)).Months.Single();
+
+        Assert.Equal((80m, 1, 1), (month.MarkAverage, month.MarkCount, month.MarkAbsentCount));
+        var history = month.Subjects.Single(s => s.SubjectId == w.History);
+        Assert.True(history.MarkAbsent);
+        Assert.Null(history.Mark);
+        Assert.False(month.Subjects.Single(s => s.SubjectId == w.Math).MarkAbsent);
+    }
+
     [Fact]
     public async Task Fan_ozgarishi_shu_fan_bor_oldingi_oyga_nisbatan()
     {

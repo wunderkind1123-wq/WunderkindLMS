@@ -81,6 +81,21 @@ public sealed class SeasonalBulkRow
 
     /// <summary>Trimmed; empty = no comment; 1–2 characters are refused (§8.6).</summary>
     public string? Comment { get; set; }
+
+    /// <summary>
+    /// "Testda qatnashmadi" (2026-12-23). <c>true</c> → stored without a score; <c>score</c> and
+    /// <c>correct</c> must then be empty.
+    /// </summary>
+    public bool? Absent { get; set; }
+
+    /// <summary>
+    /// Correct answers out of <see cref="QuestionCount"/> — sent instead of <c>score</c>; the
+    /// server computes the percent (2026-12-23).
+    /// </summary>
+    public int? Correct { get; set; }
+
+    /// <summary>Questions in the test (1–200); required with <see cref="Correct"/>.</summary>
+    public int? QuestionCount { get; set; }
 }
 
 /// <summary>
@@ -201,7 +216,8 @@ public sealed record SeasonalMarkRowDto(
     decimal? Score,
     string? Comment,
     string UpdatedAt,
-    string? CreatedByName);
+    string? CreatedByName,
+    bool Absent = false);
 
 /// <summary>One class a mark may be entered for.</summary>
 public sealed record SeasonalScopeClassDto(string Id, string Name, int Grade);
@@ -221,8 +237,12 @@ public sealed record SeasonalScopeDto(
 
 /// <summary>One pupil in the bulk-entry grid (§6.6 <c>SeasonalEntryRowDto</c>).</summary>
 /// <param name="MarkId"><c>null</c> = nothing stored yet for this pupil and period.</param>
+/// <param name="Absent">"Testda qatnashmadi" (2026-12-23).</param>
+/// <param name="Correct">Correct answers, when the score was entered from a test.</param>
+/// <param name="QuestionCount">Questions of that test.</param>
 public sealed record SeasonalEntryRowDto(
-    string StudentId, string FullName, decimal? Score, string? Comment, string? MarkId);
+    string StudentId, string FullName, decimal? Score, string? Comment, string? MarkId,
+    bool Absent = false, int? Correct = null, int? QuestionCount = null);
 
 /// <summary><c>POST /bulk</c> outcome. A row that changed nothing is in none of the three.</summary>
 public sealed record SeasonalBulkResultDto(int Created, int Updated, int Deleted);
@@ -235,8 +255,10 @@ public sealed record SeasonalPivotColumnDto(string SubjectId, string Name);
 /// holds only subjects that have a score; a missing key means "not marked",
 /// never 0.
 /// </summary>
+/// <param name="AbsentSubjectIds">Subjects the pupil is marked "Testda qatnashmadi" in (2026-12-23).</param>
 public sealed record SeasonalPivotRowDto(
-    string StudentId, string FullName, string ClassName, IReadOnlyDictionary<string, decimal> Scores);
+    string StudentId, string FullName, string ClassName, IReadOnlyDictionary<string, decimal> Scores,
+    IReadOnlyList<string>? AbsentSubjectIds = null);
 
 /// <summary>§6.6 pivot response: the page envelope plus the column descriptions.</summary>
 public sealed record SeasonalPivotPageDto(

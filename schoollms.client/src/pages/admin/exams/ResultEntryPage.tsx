@@ -116,9 +116,13 @@ function storedValue(row: EntryRow, column: EntryColumn): number | null {
   return isWeighted(column) ? (row.correct?.[column.sectionId] ?? null) : (row.scores[column.sectionId] ?? null)
 }
 
-/** The certificate credit of a cell — the pupil is exempt; the server writes it on save. */
+/**
+ * The certificate credit of a cell — the pupil is exempt; the server writes it on save. A cell where the
+ * teacher kept the test result instead (2026-12-23) is an ordinary, editable cell.
+ */
 function creditOf(row: EntryRow, column: EntryColumn) {
-  return row.credits?.[column.sectionId] ?? null
+  const credit = row.credits?.[column.sectionId] ?? null
+  return credit && !credit.usesTest ? credit : null
 }
 
 /** Does the draft say exactly what the server already has? Then it is not a change. */
@@ -361,9 +365,11 @@ export function ResultEntryPage() {
           if (creditOf(row, column)) return []
           const value = parseDecimal(cellText(row, column))
           if (value === null || Number.isNaN(value)) return []
+          // A credited cell holding the test result keeps it: the server needs to be told so.
+          const keepTest = row.credits?.[column.sectionId]?.usesTest ? { useCertificate: false } : {}
           return isWeighted(column)
-            ? [{ sectionId: column.sectionId, correct: value }]
-            : [{ sectionId: column.sectionId, points: value }]
+            ? [{ sectionId: column.sectionId, correct: value, ...keepTest }]
+            : [{ sectionId: column.sectionId, points: value, ...keepTest }]
         })
         return { participantId: row.participantId, scores, absent: false }
       })

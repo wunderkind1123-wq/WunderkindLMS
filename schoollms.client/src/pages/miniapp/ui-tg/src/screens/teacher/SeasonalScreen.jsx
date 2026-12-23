@@ -1,6 +1,10 @@
 /**
- * MAVSUMIY BAHOLASH — o'qituvchi o'z sinf·fanlariga oylik, choraklik va yillik ball (0–100) qo'yadi
+ * MAVSUMIY BAHOLASH — o'qituvchi o'z sinf·fanlariga oylik, choraklik va yillik natija kiritadi
  * (mijoz, 2026-10-28; docs/modules/admission-and-testing.md §3.4 ekran 14, §6.6).
+ *
+ * Mijoz, 2026-12-23: o'qituvchi testni kiritadi — savollar soni (standart 30) va har o'quvchining
+ * to'g'ri javoblari; LMS'ga server hisoblagan foiz (100% hisobida) tushadi. "Qatnashmadi" — testdan
+ * qolgan o'quvchi (ota-onaga ham shunday ko'rinadi); ro'yxat oxirida qatnashmaganlar chiqadi.
  *
  * Backend va o'qituvchi veb-ilovasidagi ekranlar (`teacher/ui-web/.../SeasonalMarksScreen.jsx`,
  * `SeasonalEntryScreen.jsx`) avvaldan bor edi, lekin hech qayerdan ochilmasdi. Bu — o'sha oqimning
@@ -8,8 +12,8 @@
  *
  * Tartib spetsifikatsiyadagidek: tur → davr → sinf·fan → o'quvchilar. Sinf·fan juftlarini server
  * o'zi cheklaydi (faqat dars jadvalida shu o'qituvchiga biriktirilganlari) — ekran hech narsani
- * filtrlamaydi. Saqlashda faqat o'zgargan qatorlar bitta so'rovda ketadi; ball ham izoh ham
- * bo'shatilsa — shu davrdagi baho o'chiriladi. 0–100 dan tashqari ball va 1–2 harfli izoh shu yerda
+ * filtrlamaydi. Saqlashda faqat o'zgargan qatorlar bitta so'rovda ketadi; javob ham izoh ham
+ * bo'shatilsa — shu davrdagi natija o'chiriladi. Savollar sonidan ortiq javob va 1–2 harfli izoh shu yerda
  * rad etiladi, kesilmaydi.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -21,13 +25,15 @@ import { haptic, hapticNotify, useKeyboardOpen } from '../../lib/telegram'
 import {
   PERIOD_KIND_OPTIONS,
   QUARTER_OPTIONS,
-  SCORE_LABEL,
   SEASONAL_PERM,
   commentProblem,
   defaultPeriod,
   formatScore,
   normalizeComment,
-  parseScore,
+  parseCorrect,
+  parseQuestions,
+  percentOf,
+  questionsOf,
   periodCaption,
   periodKey,
   periodKindLabel,
@@ -56,7 +62,7 @@ export function SeasonalCard({ onOpen }) {
           </span>
         }
         title="Mavsumiy baholash"
-        subtitle={`${SCORE_LABEL} · oylik, choraklik, yillik`}
+        subtitle="Oylik test natijasi · foiz hisobida"
         right={<ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />}
       />
     </Card>
@@ -119,7 +125,7 @@ function PickerScreen({ period, onPeriod, onOpen, onBack }) {
 
   return (
     <Screen>
-      <Hero title="Mavsumiy baholash" subtitle={`${SCORE_LABEL} · oylik, choraklik, yillik`} right={<BackPill label="Bugun" onClick={onBack} />}>
+      <Hero title="Mavsumiy baholash" subtitle="Oylik test natijasi · foiz hisobida" right={<BackPill label="Bugun" onClick={onBack} />}>
         <Segmented value={period.kind} options={PERIOD_KIND_OPTIONS} onChange={(kind) => onPeriod({ ...period, kind })} />
         <div className="mt-3">
           <Stepper
@@ -232,7 +238,7 @@ function EntryScreen({ pair, period, onBack }) {
         subtitle={`${periodKindLabel(period.kind)} · ${periodCaption(period)}`}
         right={<BackPill label="Sinflar" onClick={() => (dirty ? setLeaving(true) : onBack())} />}
       >
-        <HeroProgress value={graded} max={total} lead={`${graded}/${total}`} note="baholangan" />
+        <HeroProgress value={graded} max={total} lead={`${graded}/${total}`} note="kiritilgan" />
       </Hero>
 
       {leaving && (
@@ -268,7 +274,10 @@ function EntryScreen({ pair, period, onBack }) {
 // Server qatorlarining mazmuni: saqlangandan keyin ro'yxat qayta kelganda qoralamalar yangidan boshlanadi.
 function EntryGrid(props) {
   const signature = useMemo(
-    () => props.rows.map((r) => `${r.studentId}|${r.markId ?? ''}|${r.score ?? ''}|${r.comment ?? ''}`).join('\n'),
+    () =>
+      props.rows
+        .map((r) => `${r.studentId}|${r.markId ?? ''}|${r.score ?? ''}|${r.comment ?? ''}|${r.absent}|${r.correct ?? ''}|${r.questionCount ?? ''}`)
+        .join('\n'),
     [props.rows],
   )
   return <GridBody key={signature} {...props} />
@@ -276,33 +285,54 @@ function EntryGrid(props) {
 
 function initialDrafts(rows) {
   const out = {}
-  for (const r of rows) out[r.studentId] = { score: formatScore(r.score), comment: r.comment ?? '' }
+  for (const r of rows) {
+    out[r.studentId] = { correct: r.correct == null ? '' : String(r.correct), comment: r.comment ?? '', absent: Boolean(r.absent) }
+  }
   return out
 }
 
-/** Bitta qatorning tekshiruvi va yuboriladigan o'zgarishi (null — yuboriladigan narsa yo'q). */
-function analyse(row, draft) {
-  const parsed = parseScore(draft.score)
+// Foizi qo'lda (admin) yoki onlayn testdan kelgan ball — to'g'ri javoblar soni yo'q.
+const percentOnly = (row) => row.score != null && row.correct == null && !row.absent
+
+/**
+ * Bitta qatorning tekshiruvi va yuboriladigan o'zgarishi (null — yuboriladigan narsa yo'q). PWA'dagi
+ * `SeasonalEntryScreen.jsx` bilan bir xil: "Qatnashmadi" → `{ absent }`, to'g'ri javoblar →
+ * `{ correct, questionCount }` (foizni server hisoblaydi), bo'sh maydon foizli ballni saqlab qoladi.
+ */
+function analyse(row, draft, questions) {
   const commentError = commentProblem(draft.comment)
-  const scoreError = parsed.ok ? null : parsed.reason
-  if (scoreError || commentError) return { row, draft, scoreError, commentError, changed: true, willDelete: false, change: null }
   const comment = normalizeComment(draft.comment)
-  const stored = row.score === null || row.score === undefined ? null : Number(row.score)
-  const changed = parsed.value !== stored || comment !== normalizeComment(row.comment)
-  const willDelete = changed && row.markId != null && parsed.value === null && comment === null
+  const commentChanged = comment !== normalizeComment(row.comment)
+  const base = { row, draft, correctError: null, commentError, percent: null, willDelete: false, change: null }
+
+  if (draft.absent) {
+    const changed = !row.absent || commentChanged
+    if (commentError) return { ...base, changed: true }
+    return { ...base, changed, change: changed ? { studentId: row.studentId, absent: true, comment } : null }
+  }
+
+  const parsed = parseCorrect(draft.correct, questions)
+  if (!parsed.ok || commentError || !questions) return { ...base, correctError: parsed.ok ? null : parsed.reason, changed: true }
+
+  if (parsed.value === null) {
+    const changed = row.absent || row.correct != null || commentChanged
+    const score = percentOnly(row) ? row.score : null
+    const willDelete = changed && row.markId != null && score === null && comment === null
+    return { ...base, changed, willDelete, change: changed ? { studentId: row.studentId, score, comment } : null }
+  }
+
+  const changed = row.absent || row.correct !== parsed.value || row.questionCount !== questions || commentChanged
   return {
-    row,
-    draft,
-    scoreError: null,
-    commentError: null,
+    ...base,
+    percent: percentOf(parsed.value, questions),
     changed,
-    willDelete,
-    change: changed ? { studentId: row.studentId, score: parsed.value, comment } : null,
+    change: changed ? { studentId: row.studentId, correct: parsed.value, questionCount: questions, comment } : null,
   }
 }
 
 function GridBody({ rows, busy, notice, onSave, onDirty }) {
   const [drafts, setDrafts] = useState(() => initialDrafts(rows))
+  const [questionsText, setQuestionsText] = useState(() => String(questionsOf(rows)))
   // Izoh maydoni faqat saqlangan izoh bo'lsa ochiq — ro'yxat har o'quvchiga bitta qator bo'lib qoladi.
   const [openComments, setOpenComments] = useState(
     () => new Set(rows.filter((r) => normalizeComment(r.comment) !== null).map((r) => r.studentId)),
@@ -312,25 +342,38 @@ function GridBody({ rows, busy, notice, onSave, onDirty }) {
   const scoreRefs = useRef([])
   const keyboardOpen = useKeyboardOpen()
 
-  const states = useMemo(() => rows.map((r) => analyse(r, drafts[r.studentId] || { score: '', comment: '' })), [rows, drafts])
+  const questionsParsed = parseQuestions(questionsText)
+  const questions = questionsParsed.ok ? questionsParsed.value : null
+
+  const states = useMemo(
+    () => rows.map((r) => analyse(r, drafts[r.studentId] || { correct: '', comment: '', absent: false }, questions)),
+    [rows, drafts, questions],
+  )
   const changes = states.flatMap((s) => (s.change ? [s.change] : []))
-  const invalidCount = states.filter((s) => s.scoreError || s.commentError).length
-  const dirty = states.some((s) => s.changed)
+  const invalidCount = states.filter((s) => s.correctError || s.commentError).length
+  const dirty = states.some((s) => s.changed) || String(questionsOf(rows)) !== questionsText.trim()
   const locked = saving || Boolean(busy)
-  const canSave = changes.length > 0 && invalidCount === 0 && !locked
+  const canSave = changes.length > 0 && invalidCount === 0 && questionsParsed.ok && !locked
+  const absentRows = states.filter((s) => s.draft.absent)
+  const missingRows = states.filter((s) => !s.draft.absent && s.percent === null && !percentOnly(s.row))
 
   useEffect(() => {
     onDirty(dirty)
   }, [dirty, onDirty])
 
   const edit = (studentId, patch) =>
-    setDrafts((prev) => ({ ...prev, [studentId]: { ...(prev[studentId] || { score: '', comment: '' }), ...patch } }))
+    setDrafts((prev) => ({
+      ...prev,
+      [studentId]: { ...(prev[studentId] || { correct: '', comment: '', absent: false }), ...patch },
+    }))
 
-  // "Keyingi" (Enter) — keyingi o'quvchining baliga: ro'yxat bo'ylab tez kiritish.
+  // "Keyingi" (Enter) — keyingi o'quvchining maydoniga ("Qatnashmadi"lar o'tkazib yuboriladi).
   const onScoreKey = (e, index) => {
     if (e.key !== 'Enter') return
     e.preventDefault()
-    const target = scoreRefs.current[index + 1]
+    let next = index + 1
+    while (next < rows.length && !scoreRefs.current[next]) next += 1
+    const target = scoreRefs.current[next]
     if (target) target.focus()
     else e.currentTarget.blur()
   }
@@ -352,10 +395,35 @@ function GridBody({ rows, busy, notice, onSave, onDirty }) {
 
   return (
     <>
-      <Card title="O'quvchilar" action={<span className="text-[12px] font-semibold text-slate-400">{SCORE_LABEL}</span>}>
+      <Card>
+        <div className="flex items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold">Testdagi savollar soni</p>
+            <p className="text-[12px] text-slate-400">To'g'ri javoblar soni kiritiladi — natija 100% hisobida foizga aylanadi</p>
+          </div>
+          <input
+            value={questionsText}
+            onChange={(e) => setQuestionsText(e.target.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            disabled={locked}
+            inputMode="numeric"
+            autoComplete="off"
+            aria-label="Testdagi savollar soni"
+            aria-invalid={!questionsParsed.ok}
+            className={
+              'h-11 w-[68px] shrink-0 rounded-xl border text-center text-[17px] font-extrabold outline-none disabled:opacity-50 ' +
+              (questionsParsed.ok ? 'border-slate-200 bg-slate-50 focus:border-brand-ink' : 'border-red-400 bg-red-50')
+            }
+          />
+        </div>
+        {!questionsParsed.ok && <p className="px-4 pb-3 text-[12px] font-semibold text-red-600">{questionsParsed.reason}</p>}
+      </Card>
+
+      <Card title="O'quvchilar" action={<span className="text-[12px] font-semibold text-slate-400">to'g'ri javob</span>}>
         {states.map((s, index) => {
           const showComment = openComments.has(s.row.studentId)
-          const invalid = Boolean(s.scoreError || s.commentError)
+          const invalid = Boolean(s.correctError || s.commentError)
+          const absent = s.draft.absent
           return (
             <div
               key={s.row.studentId}
@@ -365,8 +433,23 @@ function GridBody({ rows, busy, notice, onSave, onDirty }) {
                 <span className="w-5 shrink-0 text-[12px] font-bold text-slate-400">{index + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-semibold">{s.row.fullName}</p>
-                  <div className="mt-0.5 flex items-center gap-2">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <RowStatus state={s} />
+                    <button
+                      type="button"
+                      disabled={locked}
+                      aria-pressed={absent}
+                      onClick={() => {
+                        haptic('light')
+                        edit(s.row.studentId, { absent: !absent, correct: '' })
+                      }}
+                      className={
+                        'rounded-full px-2 py-0.5 text-[12px] font-bold disabled:opacity-50 ' +
+                        (absent ? 'bg-amber-500 text-white' : 'bg-slate-100 text-slate-500')
+                      }
+                    >
+                      Qatnashmadi
+                    </button>
                     {!showComment && (
                       <button
                         type="button"
@@ -379,26 +462,35 @@ function GridBody({ rows, busy, notice, onSave, onDirty }) {
                     )}
                   </div>
                 </div>
-                <input
-                  ref={(el) => {
-                    scoreRefs.current[index] = el
-                  }}
-                  value={s.draft.score}
-                  onChange={(e) => edit(s.row.studentId, { score: e.target.value })}
-                  onKeyDown={(e) => onScoreKey(e, index)}
-                  onFocus={(e) => e.currentTarget.select()}
-                  disabled={locked}
-                  inputMode="decimal"
-                  enterKeyHint="next"
-                  autoComplete="off"
-                  placeholder="—"
-                  aria-label={`${s.row.fullName}: ${SCORE_LABEL}`}
-                  aria-invalid={Boolean(s.scoreError)}
-                  className={
-                    'h-11 w-[76px] shrink-0 rounded-xl border text-center text-[17px] font-extrabold outline-none placeholder:text-slate-300 disabled:opacity-50 ' +
-                    (s.scoreError ? 'border-red-400 bg-red-50' : 'border-slate-200 bg-slate-50 focus:border-brand-ink')
-                  }
-                />
+                {absent ? (
+                  <span className="w-[68px] shrink-0 text-center text-[15px] font-bold text-amber-600">—</span>
+                ) : (
+                  <div className="w-[68px] shrink-0">
+                    <input
+                      ref={(el) => {
+                        scoreRefs.current[index] = el
+                      }}
+                      value={s.draft.correct}
+                      onChange={(e) => edit(s.row.studentId, { correct: e.target.value })}
+                      onKeyDown={(e) => onScoreKey(e, index)}
+                      onFocus={(e) => e.currentTarget.select()}
+                      disabled={locked}
+                      inputMode="numeric"
+                      enterKeyHint="next"
+                      autoComplete="off"
+                      placeholder="—"
+                      aria-label={`${s.row.fullName}: to'g'ri javoblar soni`}
+                      aria-invalid={Boolean(s.correctError)}
+                      className={
+                        'h-11 w-full rounded-xl border text-center text-[17px] font-extrabold outline-none placeholder:text-slate-300 disabled:opacity-50 ' +
+                        (s.correctError ? 'border-red-400 bg-red-50' : 'border-slate-200 bg-slate-50 focus:border-brand-ink')
+                      }
+                    />
+                    <p className="mt-0.5 text-center text-[11px] font-bold text-slate-500">
+                      {s.percent !== null ? `${formatScore(s.percent)}%` : percentOnly(s.row) ? `${formatScore(s.row.score)}%` : ''}
+                    </p>
+                  </div>
+                )}
               </div>
               {showComment && (
                 <input
@@ -414,14 +506,17 @@ function GridBody({ rows, busy, notice, onSave, onDirty }) {
                   }
                 />
               )}
-              {invalid && <p className="mt-1.5 text-[12px] font-semibold text-red-600">{s.scoreError || s.commentError}</p>}
+              {invalid && <p className="mt-1.5 text-[12px] font-semibold text-red-600">{s.correctError || s.commentError}</p>}
             </div>
           )
         })}
         <p className="border-t border-slate-100 px-4 py-3 text-[12px] text-slate-400">
-          Ball ham, izoh ham bo'shatilsa — saqlashda o'quvchining shu davrdagi bahosi o'chiriladi.
+          Javob ham, izoh ham bo'shatilsa — saqlashda o'quvchining shu davrdagi natijasi o'chiriladi.
         </p>
       </Card>
+
+      <MissedList title="Testda qatnashmaganlar" warn states={absentRows} />
+      <MissedList title="Natijasi kiritilmaganlar" states={missingRows} />
 
       {/* Yopishqoq panel tab panelining ustida — ro'yxat uzun bo'lsa ham "Saqlash" ko'rinadi. Ball yozilayotganda
           (klaviatura ochiq) tab paneli yashirinadi — panel pastga tushadi, havoda osilib qolmaydi. */}
@@ -435,8 +530,10 @@ function GridBody({ rows, busy, notice, onSave, onDirty }) {
         <p className="mb-2 text-[13px]">
           {error ? (
             <span className="font-semibold text-red-600">{error}</span>
-          ) : invalidCount > 0 ? (
-            <span className="font-semibold text-red-600">{invalidCount} ta qatorda xato — tuzatmaguncha saqlanmaydi</span>
+          ) : invalidCount > 0 || !questionsParsed.ok ? (
+            <span className="font-semibold text-red-600">
+              {invalidCount > 0 ? `${invalidCount} ta qatorda xato` : "Savollar soni noto'g'ri"} — tuzatmaguncha saqlanmaydi
+            </span>
           ) : changes.length > 0 ? (
             <span className="font-semibold text-slate-700">{changes.length} ta o'zgarish saqlanmagan</span>
           ) : notice ? (
@@ -453,6 +550,7 @@ function GridBody({ rows, busy, notice, onSave, onDirty }) {
             disabled={!dirty || locked}
             onClick={() => {
               setDrafts(initialDrafts(rows))
+              setQuestionsText(String(questionsOf(rows)))
               setError(null)
             }}
             className="rounded-2xl bg-slate-100 px-4 py-3.5 text-[15px] font-semibold text-slate-600 disabled:opacity-40"
@@ -473,9 +571,25 @@ function GridBody({ rows, busy, notice, onSave, onDirty }) {
   )
 }
 
+// Ro'yxat oxiri (mijoz, 2026-12-23): testdan qolganlar va natijasi hali kiritilmaganlar.
+function MissedList({ title, warn = false, states }) {
+  if (states.length === 0) return null
+  return (
+    <Card title={`${title} — ${states.length} ta`}>
+      <ol className={'px-4 pb-3 pt-1 text-[14px] ' + (warn ? 'text-amber-800' : 'text-slate-600')}>
+        {states.map((s, i) => (
+          <li key={s.row.studentId} className="py-0.5">
+            {i + 1}. {s.row.fullName}
+          </li>
+        ))}
+      </ol>
+    </Card>
+  )
+}
+
 function RowStatus({ state }) {
   if (state.changed) {
-    if (state.scoreError || state.commentError) return <span className="text-[12px] font-semibold text-red-600">Xato</span>
+    if (state.correctError || state.commentError) return <span className="text-[12px] font-semibold text-red-600">Xato</span>
     if (state.willDelete) return <span className="text-[12px] font-semibold text-amber-700">O'chiriladi</span>
     return <span className="text-[12px] font-semibold text-brand-ink">{state.row.markId == null ? 'Yangi' : "O'zgardi"}</span>
   }
@@ -486,5 +600,5 @@ function RowStatus({ state }) {
       </span>
     )
   }
-  return <span className="text-[12px] text-slate-400">Baholanmagan</span>
+  return <span className="text-[12px] text-slate-400">Kiritilmagan</span>
 }

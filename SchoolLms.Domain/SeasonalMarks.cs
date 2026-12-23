@@ -77,6 +77,23 @@ public class SeasonalMark
     /// <summary>NULL or at least 3 characters after trim.</summary>
     public string? Comment { get; set; }
 
+    /// <summary>
+    /// "Testda qatnashmadi" (client, 2026-12-23): the pupil missed the monthly test in this
+    /// subject. Such a mark has no score — it is listed under the results and shown to the
+    /// parent, and every average skips it.
+    /// </summary>
+    public bool Absent { get; set; }
+
+    /// <summary>
+    /// The test the score came from, when the teacher typed correct answers instead of a
+    /// percent (client, 2026-12-23: "30 ta savol, natija 100% hisobida"). Both or neither;
+    /// <see cref="Score"/> is then correct / questions × 100.
+    /// </summary>
+    public int? CorrectCount { get; set; }
+
+    /// <inheritdoc cref="CorrectCount"/>
+    public int? QuestionCount { get; set; }
+
     /// <summary><see cref="AppUser.Id"/>; <c>on delete set null</c>.</summary>
     public string? CreatedByUserId { get; set; }
 

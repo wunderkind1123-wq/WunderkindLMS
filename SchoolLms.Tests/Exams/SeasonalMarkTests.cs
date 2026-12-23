@@ -323,6 +323,73 @@ public class SeasonalMarkTests(ApiFixture fixture)
         Assert.Equal(w.TeacherUserId, author);
     }
 
+    /// <summary>
+    /// Client, 2026-12-23: the teacher types correct answers out of the test's questions (standard 30)
+    /// and the LMS stores the percent; "Qatnashmadi" is a mark without a score.
+    /// </summary>
+    [Fact]
+    public async Task Teacher_enters_correct_answers_and_absent_pupils()
+    {
+        var w = await SeedAsync();
+
+        Assert.Equal(new SeasonalBulkResultDto(3, 0, 0), await BulkAsync(w.Teacher, Teacher, w.ClassId, w.SubjectId,
+            new { studentId = w.Pupils[0], correct = 27, questionCount = 30 },
+            new { studentId = w.Pupils[1], correct = 1, questionCount = 3 },
+            new { studentId = w.Pupils[2], absent = true }));
+
+        var grid = await GridAsync(w.Teacher, Teacher, w.ClassId, w.SubjectId);
+        Assert.Equal((90m, 27, 30, false), (grid[0].Score, grid[0].Correct, grid[0].QuestionCount, grid[0].Absent));
+        Assert.Equal(33.33m, grid[1].Score);
+        Assert.Equal(((decimal?)null, true), (grid[2].Score, grid[2].Absent));
+        Assert.NotNull(grid[2].MarkId);
+
+        // The absent pupil sits it later; the first one is cleared.
+        Assert.Equal(new SeasonalBulkResultDto(0, 1, 1), await BulkAsync(w.Teacher, Teacher, w.ClassId, w.SubjectId,
+            new { studentId = w.Pupils[0], score = (decimal?)null },
+            new { studentId = w.Pupils[2], correct = 30, questionCount = 30 }));
+        grid = await GridAsync(w.Teacher, Teacher, w.ClassId, w.SubjectId);
+        Assert.Null(grid[0].MarkId);
+        Assert.Equal((100m, false), (grid[2].Score, grid[2].Absent));
+
+        // The pivot names who missed the test.
+        Assert.Equal(new SeasonalBulkResultDto(0, 1, 0), await BulkAsync(w.Teacher, Teacher, w.ClassId, w.SubjectId,
+            new { studentId = w.Pupils[1], absent = true }));
+        using var admin = await fixture.Api.ClientAsAsync(Roles.Admin);
+        var pivot = (await admin.GetFromJsonAsync<SeasonalPivotPageDto>(
+            $"{Admin}/by-subjects?{Period}&classIds={w.ClassId}&subjectIds={w.SubjectId}"))!;
+        Assert.Equal([w.SubjectId], pivot.Items.Single(r => r.StudentId == w.Pupils[1]).AbsentSubjectIds);
+        Assert.Null(pivot.Items.Single(r => r.StudentId == w.Pupils[2]).AbsentSubjectIds);
+    }
+
+    [Theory]
+    [InlineData(31, 30, "0 dan 30 gacha")]
+    [InlineData(-1, 30, "0 dan 30 gacha")]
+    [InlineData(5, 0, "Savollar soni")]
+    [InlineData(5, null, "Savollar soni")]
+    public async Task Correct_answers_outside_the_test_are_refused(int correct, int? questionCount, string expected)
+    {
+        var w = await SeedAsync();
+
+        var response = await w.Teacher.PostAsJsonAsync($"{Teacher}/bulk",
+            Bulk(w.ClassId, w.SubjectId, new { studentId = w.Pupils[0], correct, questionCount }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(expected, await MessageAsync(response));
+        Assert.Equal(0, await MarkCountAsync(w));
+    }
+
+    [Fact]
+    public async Task Absent_with_a_score_is_refused()
+    {
+        var w = await SeedAsync();
+
+        var response = await w.Teacher.PostAsJsonAsync($"{Teacher}/bulk",
+            Bulk(w.ClassId, w.SubjectId, new { studentId = w.Pupils[0], absent = true, correct = 10, questionCount = 30 }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Qatnashmadi", await MessageAsync(response));
+    }
+
     /// <summary>§12 RBAC: "A teacher cannot write a seasonal mark for a (class, subject) they do not teach."</summary>
     [Fact]
     public async Task Teacher_cannot_read_or_write_a_pair_they_do_not_teach()
@@ -552,7 +619,7 @@ public class SeasonalMarkTests(ApiFixture fixture)
 
         var item = root.GetProperty("items")[0];
         Assert.Equal(
-            ["class", "comment", "createdByName", "id", "month", "periodKind", "periodLabel",
+            ["absent", "class", "comment", "createdByName", "id", "month", "periodKind", "periodLabel",
              "quarter", "score", "student", "subject", "updatedAt", "year"],
             Keys(item));
         Assert.Equal(["fullName", "id"], Keys(item.GetProperty("student")));

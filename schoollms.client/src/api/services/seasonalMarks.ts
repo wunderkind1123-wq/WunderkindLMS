@@ -85,6 +85,8 @@ export interface SeasonalMarkRowDto {
   /** "yyyy-MM-ddTHH:mm:ss", Tashkent wall clock, no offset (§6). */
   updatedAt: string
   createdByName: string | null
+  /** "Testda qatnashmadi" (2026-12-23) — such a mark has no score. */
+  absent?: boolean
 }
 
 export interface ScopeClassDto {
@@ -116,6 +118,11 @@ export interface SeasonalEntryRowDto {
   comment: string | null
   /** null = nothing stored yet for this pupil and period. */
   markId: string | null
+  /** "Testda qatnashmadi" (2026-12-23). */
+  absent?: boolean
+  /** Correct answers and questions, when the score was entered from a test (2026-12-23). */
+  correct?: number | null
+  questionCount?: number | null
 }
 
 /** Query of `/students` — the grid for one (class, subject, period). */
@@ -188,6 +195,8 @@ export interface PivotRow {
   className: string
   /** subjectId → score. A missing key or null means "not marked", never 0. */
   scores: Record<string, number | null>
+  /** Subjects the pupil missed the test in — "Testda qatnashmadi" (2026-12-23). */
+  absentSubjectIds?: string[] | null
 }
 
 /** §6.6 pivot response — the paged envelope plus the column descriptions. */

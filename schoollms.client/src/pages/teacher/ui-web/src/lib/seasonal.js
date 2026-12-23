@@ -162,6 +162,56 @@ export function parseScore(text) {
   return { ok: true, value: Math.round(n * 100) / 100 }
 }
 
+// ---------------------------------------------------------------------------
+//  Test entry (client, 2026-12-23): the teacher types correct answers out of the
+//  test's question count; the server stores the percent.
+// ---------------------------------------------------------------------------
+
+/** The school's standard monthly test. */
+export const DEFAULT_QUESTIONS = 30
+export const MAX_QUESTIONS = 200
+
+/** 27 of 30 → 90; 1 of 3 → 33.33 — the server's rounding (half away from zero, two decimals). */
+export function percentOf(correct, questions) {
+  return Math.round((correct * 10000) / questions) / 100
+}
+
+/** The question count most stored rows were entered with, else 30. */
+export function questionsOf(rows) {
+  const counts = new Map()
+  for (const r of rows || []) {
+    if (r.questionCount) counts.set(r.questionCount, (counts.get(r.questionCount) || 0) + 1)
+  }
+  let best = DEFAULT_QUESTIONS
+  let most = 0
+  for (const [q, n] of counts) {
+    if (n > most) {
+      best = q
+      most = n
+    }
+  }
+  return best
+}
+
+/** "30" → `{ ok, value }`; the question count of the whole sheet. */
+export function parseQuestions(text) {
+  const t = String(text ?? '').trim()
+  if (!/^\d{1,3}$/.test(t)) return { ok: false, reason: 'Savollar sonini kiriting' }
+  const n = Number(t)
+  if (n < 1 || n > MAX_QUESTIONS) return { ok: false, reason: `Savollar soni 1 dan ${MAX_QUESTIONS} gacha` }
+  return { ok: true, value: n }
+}
+
+/** Typed correct answers → `{ ok, value }` (value null = empty). */
+export function parseCorrect(text, questions) {
+  const t = String(text ?? '').trim()
+  if (t === '') return { ok: true, value: null }
+  if (!/^\d{1,3}$/.test(t)) return { ok: false, reason: "To'g'ri javoblar — butun son" }
+  const n = Number(t)
+  if (questions && n > questions) return { ok: false, reason: `To'g'ri javoblar 0 dan ${questions} gacha` }
+  return { ok: true, value: n }
+}
+
 /** Trimmed comment, or null when empty. */
 export function normalizeComment(text) {
   const t = String(text ?? '').trim()
@@ -217,7 +267,7 @@ export function seasonalErrorMessage(err) {
   if (status >= 500) return "Serverda xatolik. Birozdan so'ng qayta urinib ko'ring."
   if (msg) return msg
   if (status === 400 || status === 422) {
-    return "Ma'lumotlarni tekshiring: ball 0 dan 100 gacha, izoh esa kamida 3 ta belgidan iborat bo'lsin."
+    return "Ma'lumotlarni tekshiring: to'g'ri javoblar savollar sonidan oshmasin, izoh esa kamida 3 ta belgidan iborat bo'lsin."
   }
   if (status === 404) return "Ma'lumot topilmadi. Ro'yxatni yangilang."
   if (status === 409) return "Baholar shu orada o'zgartirildi. Ro'yxatni yangilab, qayta urinib ko'ring."

@@ -24,3 +24,17 @@ ona farzandidagi o'sishni kuzata olsin."*
   Change = difference from the previous month having that figure. A subject's test percent sums all its blocks.
 - Seasonal comments are not shown: they were written for staff.
 - No migration. Tests: `PortalExamResultsTests`.
+
+## Monthly test entered by the teacher, "Testda qatnashmadi" — 2026-12-23
+
+Client: the grades 3–8 monthly test (all subjects, standard 30 questions) is entered by the teacher as
+correct answers; the LMS stores the percent (100 % scale) as that month's Mavsumiy baho.
+
+- `seasonal_marks` gains `absent`, `correct_count`, `question_count` (migration `SeasonalTestEntry`).
+  Bulk row: `{ correct, questionCount }` → score = correct / questions × 100 (half-up, 2 dp);
+  `{ absent: true }` → a mark without a score. An online-test result clears `absent`.
+- Teacher screens (PWA + Mini App): one question count per sheet, a "Qatnashmadi" chip per pupil,
+  and under the list "Testda qatnashmaganlar" and "Natijasi kiritilmaganlar".
+- Admin "Fanlar bo'yicha" shows "Qatnashmadi" in the cell and lists those pupils under the sheet.
+- Parent card: the subject row says "Testda qatnashmadi" (`markAbsent`), the month counts it in
+  `markAbsentCount`; it never enters an average.

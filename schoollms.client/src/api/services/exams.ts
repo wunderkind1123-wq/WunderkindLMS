@@ -254,6 +254,8 @@ export interface EntryCredit {
   certificateId: string
   label: string
   points: number
+  /** The teacher kept the test result instead of the certificate (2026-12-23). */
+  usesTest?: boolean
 }
 
 export interface EntryRow {
@@ -285,6 +287,8 @@ export interface EntrySaveScore {
   points?: number
   /** DTM-shaped section: correct answers instead of points. */
   correct?: number
+  /** Credited cell (2026-12-23): false = store the test result, true = back to the certificate. */
+  useCertificate?: boolean
 }
 
 export interface EntrySaveRow {

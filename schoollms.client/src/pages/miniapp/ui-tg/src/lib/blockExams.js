@@ -11,8 +11,36 @@ export function isWeighted(column) {
 }
 
 function storedValue(row, column) {
+  // A credited cell that still holds the certificate has no test result of its own.
+  const credit = creditOf(row, column)
+  if (credit && !credit.usesTest) return null
   const value = isWeighted(column) ? row.correct?.[column.sectionId] : row.scores?.[column.sectionId]
   return value ?? null
+}
+
+// ---------------------------------------------------------------------------
+//  Sertifikat yoki test natijasi (mijoz, 2026-12-23): sertifikati bor o'quvchida o'qituvchi
+//  qaysi biri hisoblanishini tanlaydi — test bali sertifikatnikidan yuqori bo'lsa, test qoladi.
+// ---------------------------------------------------------------------------
+
+const modeKey = (column) => `${column.sectionId}:mode`
+
+/** 'cert' | 'test' — what the cell counts now (the draft, else what is stored). */
+export function cellMode(row, column, drafts) {
+  const credit = creditOf(row, column)
+  if (!credit) return 'test'
+  return drafts[row.participantId]?.[modeKey(column)] ?? (credit.usesTest ? 'test' : 'cert')
+}
+
+export function setModeDraft(drafts, row, column, mode) {
+  return { ...drafts, [row.participantId]: { ...(drafts[row.participantId] || {}), [modeKey(column)]: mode } }
+}
+
+/** Points the typed text would give: correct × weight, or the points themselves; null when unreadable. */
+export function typedPoints(column, text) {
+  const value = parseCell(text)
+  if (value === null || Number.isNaN(value)) return null
+  return isWeighted(column) ? Math.round(value * column.pointsPerCorrect * 100) / 100 : value
 }
 
 export function formatNumber(value) {
@@ -70,7 +98,30 @@ export function analyse(table, drafts) {
     if (rowLocked(row)) continue
     const scores = []
     for (const column of table.columns) {
-      if (creditOf(row, column) || drafts[row.participantId]?.[column.sectionId] === undefined) continue
+      const credit = creditOf(row, column)
+      if (credit) {
+        const mode = cellMode(row, column, drafts)
+        const wasTest = Boolean(credit.usesTest)
+        if (mode === 'cert') {
+          if (wasTest) scores.push({ sectionId: column.sectionId, useCertificate: true })
+          continue
+        }
+        const text = cellText(row, column, drafts)
+        const value = parseCell(text)
+        const problem = value === null ? 'Test natijasini kiriting' : cellProblem(row, column, text)
+        if (problem) {
+          problems.set(`${row.participantId}:${column.sectionId}`, problem)
+          continue
+        }
+        if (wasTest && value === storedValue(row, column)) continue
+        scores.push(
+          isWeighted(column)
+            ? { sectionId: column.sectionId, correct: value, useCertificate: false }
+            : { sectionId: column.sectionId, points: value, useCertificate: false },
+        )
+        continue
+      }
+      if (drafts[row.participantId]?.[column.sectionId] === undefined) continue
       const text = drafts[row.participantId][column.sectionId]
       const problem = cellProblem(row, column, text)
       if (problem) {

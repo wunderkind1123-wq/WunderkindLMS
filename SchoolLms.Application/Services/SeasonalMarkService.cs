@@ -253,6 +253,14 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
     public const string ConcurrentMessage =
         "Bu baho shu orada boshqa foydalanuvchi tomonidan o'zgartirildi. Ro'yxatni yangilab, qayta urinib ko'ring.";
 
+    /// <summary>Test questions (2026-12-23): the school's standard is 30.</summary>
+    public const int DefaultQuestionCount = 30;
+    public const int MaxQuestionCount = 200;
+
+    public const string AbsentWithScoreMessage = "\"Qatnashmadi\" belgilangan o'quvchiga ball qo'yilmaydi";
+    public static string QuestionCountMessage => $"Savollar soni 1 dan {MaxQuestionCount} gacha bo'lsin";
+    public static string CorrectRangeMessage(int questions) => $"To'g'ri javoblar 0 dan {questions} gacha butun son bo'lsin";
+
     public static string CommentTooLongMessage =>
         $"Izoh {CommentMaxLength} belgidan oshmasin";
 
@@ -348,7 +356,7 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
             .ToDictionaryAsync(m => m.StudentId, StringComparer.Ordinal, ct);
 
         return [.. pupils.Select(p => marks.TryGetValue(p.Id, out var m)
-            ? new SeasonalEntryRowDto(p.Id, p.FullName, m.Score, m.Comment, m.Id)
+            ? new SeasonalEntryRowDto(p.Id, p.FullName, m.Score, m.Comment, m.Id, m.Absent, m.CorrectCount, m.QuestionCount)
             : new SeasonalEntryRowDto(p.Id, p.FullName, null, null, null))];
     }
 
@@ -376,7 +384,7 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
         if (rows.Count == 0) return new SeasonalBulkResultDto(0, 0, 0);
 
         var roster = (await RosterAsync(cls, ct)).ToDictionary(s => s.Id, StringComparer.Ordinal);
-        var wanted = new List<(Student Pupil, decimal? Score, string? Comment)>(rows.Count);
+        var wanted = new List<(Student Pupil, Wanted Mark)>(rows.Count);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
@@ -387,7 +395,7 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
 
             try
             {
-                wanted.Add((pupil, NormalizeScore(row!.Score), NormalizeComment(row.Comment)));
+                wanted.Add((pupil, WantedOf(row!)));
             }
             catch (SeasonalMarkException ex)
             {
@@ -403,11 +411,12 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
 
         int created = 0, updated = 0, deleted = 0;
         var now = AppClock.Now;
-        foreach (var (pupil, score, comment) in wanted)
+        foreach (var (pupil, w) in wanted)
         {
             stored.TryGetValue(pupil.Id, out var mark);
+            var (score, comment) = (w.Score, w.Comment);
 
-            if (score is null && comment is null)
+            if (score is null && comment is null && !w.Absent)
             {
                 if (mark is null) continue;
                 Audit("delete", mark, pupil.FullName, subject.Name, before: Snapshot(mark), after: null);
@@ -429,6 +438,9 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
                     Quarter = period.Quarter,
                     Score = score,
                     Comment = comment,
+                    Absent = w.Absent,
+                    CorrectCount = w.Correct,
+                    QuestionCount = w.QuestionCount,
                     CreatedByUserId = actorUserId,
                     CreatedAt = now,
                     UpdatedAt = now,
@@ -437,13 +449,17 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
                 Audit("create", mark, pupil.FullName, subject.Name, before: null, after: Snapshot(mark));
                 created++;
             }
-            else if (mark.Score != score || mark.Comment != comment)
+            else if (mark.Score != score || mark.Comment != comment || mark.Absent != w.Absent
+                     || mark.CorrectCount != w.Correct || mark.QuestionCount != w.QuestionCount)
             {
                 // `class_id` is NOT rewritten: it records where the mark was first
                 // entered, and a later edit from another class does not move it.
                 var before = Snapshot(mark);
                 mark.Score = score;
                 mark.Comment = comment;
+                mark.Absent = w.Absent;
+                mark.CorrectCount = w.Correct;
+                mark.QuestionCount = w.QuestionCount;
                 mark.UpdatedAt = now;
                 Audit("update", mark, pupil.FullName, subject.Name, before, Snapshot(mark));
                 updated++;
@@ -473,14 +489,23 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
 
         var score = NormalizeScore(req.Score);
         var comment = NormalizeComment(req.Comment);
-        if (score is null && comment is null) throw SeasonalMarkException.Invalid(EmptyUpdateMessage);
+        // A "Qatnashmadi" mark stays one until a score is typed over it.
+        var absent = mark.Absent && score is null;
+        if (score is null && comment is null && !absent) throw SeasonalMarkException.Invalid(EmptyUpdateMessage);
 
-        if (mark.Score != score || mark.Comment != comment)
+        if (mark.Score != score || mark.Comment != comment || mark.Absent != absent)
         {
             var (pupil, subject) = await NamesAsync(mark, ct);
             var before = Snapshot(mark);
+            if (mark.Score != score)
+            {
+                // A typed percent no longer comes from the stored test answers.
+                mark.CorrectCount = null;
+                mark.QuestionCount = null;
+            }
             mark.Score = score;
             mark.Comment = comment;
+            mark.Absent = absent;
             mark.UpdatedAt = AppClock.Now;
             Audit("update", mark, pupil, subject, before, Snapshot(mark));
             await SaveAsync(onVanished: SeasonalMarkError.NotFound, ct);
@@ -624,7 +649,8 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
             r.Mark.Score,
             r.Mark.Comment,
             Stamp(r.Mark.UpdatedAt),
-            r.AuthorName))];
+            r.AuthorName,
+            r.Mark.Absent))];
     }
 
     // =====================================================================
@@ -636,6 +662,33 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
     /// Out of range after rounding is refused — see the file header for why not
     /// clamped.
     /// </summary>
+    /// <summary>A bulk row, checked: what the mark should hold afterwards.</summary>
+    private sealed record Wanted(decimal? Score, string? Comment, bool Absent, int? Correct, int? QuestionCount);
+
+    /// <summary>
+    /// One bulk row → its target state. "Qatnashmadi" takes no score; correct answers become
+    /// correct / questions × 100, rounded half-up to two decimals (2026-12-23).
+    /// </summary>
+    private static Wanted WantedOf(SeasonalBulkRow row)
+    {
+        var comment = NormalizeComment(row.Comment);
+        if (row.Absent == true)
+        {
+            if (row.Score is not null || row.Correct is not null) throw SeasonalMarkException.Invalid(AbsentWithScoreMessage);
+            return new Wanted(null, comment, true, null, null);
+        }
+        if (row.Correct is not { } correct) return new Wanted(NormalizeScore(row.Score), comment, false, null, null);
+
+        if (row.QuestionCount is not ({ } questions and >= 1 and <= MaxQuestionCount))
+            throw SeasonalMarkException.Invalid(QuestionCountMessage);
+        if (correct < 0 || correct > questions) throw SeasonalMarkException.Invalid(CorrectRangeMessage(questions));
+        return new Wanted(PercentOf(correct, questions), comment, false, correct, questions);
+    }
+
+    /// <summary>27 of 30 → 90; 1 of 3 → 33.33.</summary>
+    public static decimal PercentOf(int correct, int questions) =>
+        Math.Round(correct * 100m / questions, 2, MidpointRounding.AwayFromZero);
+
     public static decimal? NormalizeScore(decimal? raw)
     {
         if (raw is not { } value) return null;
@@ -804,6 +857,9 @@ public sealed class SeasonalMarkService(IAppDbContext db, AuditService audit)
         m.Quarter,
         m.Score,
         m.Comment,
+        m.Absent,
+        m.CorrectCount,
+        m.QuestionCount,
     };
 
     /// <summary>

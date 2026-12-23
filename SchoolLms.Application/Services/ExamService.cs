@@ -1402,6 +1402,16 @@ public static class ExamService
                 await db.ExamSections.AsNoTracking().Where(s => s.ExamId == examId).ToListAsync(ct),
                 views.Select(v => (v.P.Id, v.P.StudentId)).ToList(), ct)
             : new Dictionary<string, Dictionary<string, ExamCertificateCredits.Credit>>(StringComparer.Ordinal);
+        // Credited cells holding the test result instead (2026-12-23).
+        var testChosen = credits.Count == 0
+            ? new HashSet<(string, string)>()
+            : (await (from score in db.ExamSectionScores.AsNoTracking()
+                      join p in db.ExamParticipants.AsNoTracking() on score.ParticipantId equals p.Id
+                      where p.ExamId == examId && score.CertificateId == null
+                      select new { score.ParticipantId, score.SectionId })
+                .ToListAsync(ct))
+            .Select(x => (x.ParticipantId, x.SectionId))
+            .ToHashSet();
 
         var rows = views.Select(v =>
         {
@@ -1418,7 +1428,8 @@ public static class ExamService
                 v.P.Id, DisplayName(v.P, v.StudentName, v.LeadName), DisplayClass(v.ClassName, v.StudentClassName),
                 v.P.Status, cells, v.P.TotalPoints, v.P.MaxPoints, v.P.Percent,
                 counts.Count > 0 ? counts : null,
-                myCredits?.ToDictionary(kv => kv.Key, kv => new ExamEntryCreditDto(kv.Value.CertificateId, kv.Value.Label, kv.Value.Points),
+                myCredits?.ToDictionary(kv => kv.Key, kv => new ExamEntryCreditDto(kv.Value.CertificateId, kv.Value.Label, kv.Value.Points,
+                        testChosen.Contains((v.P.Id, kv.Key))),
                     StringComparer.Ordinal));
         }).ToList();
 
@@ -1501,6 +1512,15 @@ public static class ExamService
             participants.Values.Select(p => (p.Id, p.StudentId)).ToList(), ct);
         // (participant, section) → correct answers / certificate of the cell being written.
         var cellMeta = new Dictionary<(string, string), (int? Correct, Guid? CertificateId)>();
+        // Credited cells whose stored score is the pupil's test, not the certificate (2026-12-23):
+        // a save that does not mention them keeps that choice.
+        var testChosen = (await db.ExamSectionScores.AsNoTracking()
+                .Where(s => ids.Contains(s.ParticipantId) && s.CertificateId == null)
+                .Select(s => new { s.ParticipantId, s.SectionId })
+                .ToListAsync(ct))
+            .Select(s => (s.ParticipantId, s.SectionId))
+            .Where(k => credits.GetValueOrDefault(k.ParticipantId)?.ContainsKey(k.SectionId) == true)
+            .ToHashSet();
 
         var errors = new List<string>();
         var plans = new List<(ExamParticipant P, bool Absent, Dictionary<string, decimal> Points)>(rows.Count);
@@ -1517,6 +1537,8 @@ public static class ExamService
             }
 
             var points = new Dictionary<string, decimal>(StringComparer.Ordinal);
+            // Credited sections of this row: true = certificate asked for, false = test result sent.
+            var choice = new Dictionary<string, bool>(StringComparer.Ordinal);
             var cells = row.Scores ?? [];
             if (row.Absent && cells.Count > 0)
             {
@@ -1533,8 +1555,15 @@ public static class ExamService
                 }
                 var subject = subjectNames.GetValueOrDefault(section.SubjectId) ?? section.SubjectId;
                 if (points.ContainsKey(sectionId)) { errors.Add($"{who}, {subject}: ball ikki marta yuborilgan"); continue; }
-                // Ozod qilingan blok — yuborilgan qiymat e'tiborga olinmaydi, kredit pastda yoziladi.
-                if (credits.GetValueOrDefault(p.Id)?.ContainsKey(sectionId) == true) continue;
+                // Ozod qilingan blok — kredit pastda yoziladi, agar o'qituvchi test natijasini
+                // tanlamagan bo'lsa (useCertificate: false, 2026-12-23).
+                if (credits.GetValueOrDefault(p.Id)?.ContainsKey(sectionId) == true)
+                {
+                    if (cell.UseCertificate is not { } useCertificate) continue;
+                    if (choice.ContainsKey(sectionId)) { errors.Add($"{who}, {subject}: ball ikki marta yuborilgan"); continue; }
+                    choice[sectionId] = useCertificate;
+                    if (useCertificate) continue;
+                }
 
                 if (cell.Correct is { } right)
                 {
@@ -1566,6 +1595,11 @@ public static class ExamService
             if (!row.Absent && credits.GetValueOrDefault(p.Id) is { } mine)
                 foreach (var (sectionId, credit) in mine)
                 {
+                    // The test result was sent now, or chosen before and not changed now.
+                    if (choice.TryGetValue(sectionId, out var useCertificate)
+                            ? !useCertificate
+                            : testChosen.Contains((p.Id, sectionId)))
+                        continue;
                     points[sectionId] = credit.Points;
                     cellMeta[(p.Id, sectionId)] = (null, credit.CertificateId);
                 }

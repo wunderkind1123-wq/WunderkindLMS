@@ -18,7 +18,9 @@ import {
   getBySubjects,
   getSeasonalScope,
   seasonalErrorMessage,
+  type PivotColumn,
   type PivotQuery,
+  type PivotRow,
 } from '@/api/services/seasonalMarks'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -239,15 +241,16 @@ export function BySubjectsPage() {
                       {data.columns.map((c) => {
                         const score = row.scores[c.subjectId]
                         const shown = formatScore(score)
+                        const missed = !shown && (row.absentSubjectIds ?? []).includes(c.subjectId)
                         return (
                           <td
                             key={c.subjectId}
                             className={cn(
                               'px-3 py-2.5 text-center',
-                              shown ? 'font-semibold text-slate-800' : 'text-slate-300',
+                              shown ? 'font-semibold text-slate-800' : missed ? 'text-xs font-semibold text-amber-600' : 'text-slate-300',
                             )}
                           >
-                            {shown || '—'}
+                            {shown || (missed ? 'Qatnashmadi' : '—')}
                           </td>
                         )
                       })}
@@ -257,8 +260,9 @@ export function BySubjectsPage() {
               </table>
             </div>
             <p className="border-t border-slate-100 px-4 py-2 text-xs text-slate-400">
-              “—” — shu fandan baho qo'yilmagan (nol emas).
+              “—” — shu fandan baho qo'yilmagan (nol emas). “Qatnashmadi” — o'quvchi testda qatnashmagan.
             </p>
+            <MissedList columns={data.columns} rows={data.items} />
           </>
         )}
         {query && (
@@ -318,6 +322,34 @@ function ChipGroup({ title, options, selected, onToggle, onAll }: ChipGroupProps
           )
         })}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Under the sheet (client, 2026-12-23): the pupils of this page who missed a subject's test —
+ * "qaysi o'quvchilar testdan qolib ketgani".
+ */
+function MissedList({ columns, rows }: { columns: PivotColumn[]; rows: PivotRow[] }) {
+  const names = new Map(columns.map((c) => [c.subjectId, c.name]))
+  const missed = rows
+    .map((r) => ({
+      row: r,
+      subjects: (r.absentSubjectIds ?? []).filter((id) => names.has(id) && r.scores[id] == null).map((id) => names.get(id)!),
+    }))
+    .filter((m) => m.subjects.length > 0)
+  if (missed.length === 0) return null
+  return (
+    <div className="border-t border-slate-100 px-4 py-3">
+      <h3 className="text-sm font-semibold text-amber-700">Testda qatnashmaganlar — {missed.length} ta o'quvchi</h3>
+      <ol className="mt-2 space-y-1 text-sm text-slate-700">
+        {missed.map((m, i) => (
+          <li key={m.row.studentId}>
+            {i + 1}. <span className="font-medium">{m.row.fullName}</span>{' '}
+            <span className="text-slate-400">({m.row.className})</span> — {m.subjects.join(', ')}
+          </li>
+        ))}
+      </ol>
     </div>
   )
 }

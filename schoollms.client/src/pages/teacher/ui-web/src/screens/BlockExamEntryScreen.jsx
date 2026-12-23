@@ -10,7 +10,10 @@ import { api } from '../lib/api'
 import {
   analyse,
   blockExamErrorMessage,
+  cellMode,
   cellText,
+  setModeDraft,
+  typedPoints,
   columnHint,
   columnTitle,
   creditOf,
@@ -23,7 +26,8 @@ import {
 //  • bir fan ikki blokda bo'lsa, o'quvchi qatorida ikkita katak chiqadi;
 //  • DTM blokiga to'g'ri javoblar soni yoziladi, ballni server hisoblaydi;
 //  • faqat o'zgargan qatorlar bitta so'rovda ketadi;
-//  • "Kelmadi"ni administrator belgilaydi — u boshqa fanlardagi ballarni ham o'chiradi.
+//  • "Kelmadi"ni administrator belgilaydi — u boshqa fanlardagi ballarni ham o'chiradi;
+//  • sertifikati bor o'quvchida o'qituvchi tanlaydi: sertifikat bali yoki test natijasi (2026-12-23).
 export default function BlockExamEntryScreen({ params, onBack }) {
   const item = params?.item
   const entryQ = useFetch(() => api.blockExamEntry(item.examId, item.ownerId), [item.examId, item.ownerId])
@@ -87,7 +91,7 @@ export default function BlockExamEntryScreen({ params, onBack }) {
 
 // Saqlangandan keyin ro'yxat qayta kelganda qoralamalar yangidan boshlanadi.
 function EntryGrid(props) {
-  const signature = useMemo(() => JSON.stringify(props.table.rows.map((r) => [r.participantId, r.status, r.scores])), [props.table])
+  const signature = useMemo(() => JSON.stringify(props.table.rows.map((r) => [r.participantId, r.status, r.scores, r.credits])), [props.table])
   return <GridBody key={signature} {...props} />
 }
 
@@ -170,7 +174,7 @@ function GridBody({ table, busy, notice, onSave, onDirtyChange }) {
                         <p className="text-[13px] font-semibold text-text truncate">{columnTitle(column)}</p>
                         <p className="text-[12px] text-muted truncate">{columnHint(column)}</p>
                       </div>
-                      {credit ? (
+                      {credit && cellMode(row, column, drafts) === 'cert' ? (
                         <span className="shrink-0 text-right text-violet-600">
                           <span className="block text-[15px] font-extrabold">{formatNumber(credit.points)}</span>
                           <span className="block max-w-[110px] truncate text-[11px]">{credit.label}</span>
@@ -198,6 +202,16 @@ function GridBody({ table, busy, notice, onSave, onDirtyChange }) {
                         />
                       )}
                     </div>
+                    {credit && (
+                      <CreditChoice
+                        credit={credit}
+                        column={column}
+                        mode={cellMode(row, column, drafts)}
+                        text={cellText(row, column, drafts)}
+                        disabled={locked}
+                        onChange={(mode) => setDrafts((prev) => setModeDraft(prev, row, column, mode))}
+                      />
+                    )}
                     {problem && <p className="mt-1 text-[12px] font-semibold text-danger">{problem}</p>}
                   </div>
                 )
@@ -227,5 +241,39 @@ function GridBody({ table, busy, notice, onSave, onDirtyChange }) {
         <AppButton label={saving ? 'Saqlanmoqda…' : 'Saqlash'} expand disabled={!canSave} onClick={save} />
       </div>
     </>
+  )
+}
+
+// Sertifikat yoki test natijasi (2026-12-23). Tanlangan blokning og'irligi bo'yicha (3,1 / 2,1 / 1,1)
+// test bali ham ko'rinadi — o'qituvchi ikkalasini solishtirib tanlaydi.
+function CreditChoice({ credit, column, mode, text, disabled, onChange }) {
+  const points = mode === 'test' ? typedPoints(column, text) : null
+  const option = (value, label) => (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={mode === value}
+      onClick={() => onChange(value)}
+      className={[
+        'flex-1 h-8 rounded-lg text-[12px] font-bold disabled:opacity-50',
+        mode === value ? 'bg-surface text-text shadow-card' : 'text-muted',
+      ].join(' ')}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div className="mt-2">
+      <div className="p-0.5 rounded-xl bg-surface2 flex gap-0.5">
+        {option('cert', `Sertifikat · ${formatNumber(credit.points)}`)}
+        {option('test', 'Test natijasi')}
+      </div>
+      {mode === 'test' && points !== null && (
+        <p className="mt-1 text-[12px] text-muted">
+          Test bali: <span className="font-bold text-text">{formatNumber(points)}</span>
+          {points > credit.points ? ' — sertifikatdan yuqori' : points < credit.points ? ' — sertifikatdan past' : ' — sertifikat bilan teng'}
+        </p>
+      )}
+    </div>
   )
 }

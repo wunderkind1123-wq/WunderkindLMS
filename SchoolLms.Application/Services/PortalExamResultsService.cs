@@ -122,11 +122,15 @@ public static class PortalExamResultsService
                 from m in db.SeasonalMarks.AsNoTracking()
                 join subject in db.Subjects.AsNoTracking() on m.SubjectId equals subject.Id
                 where m.StudentId == studentId && m.PeriodKind == SeasonalPeriodKind.Monthly
-                      && m.Month != null && m.Score != null
-                select new { m.Year, m.Month, m.Score, m.SubjectId, SubjectName = subject.Name })
+                      && m.Month != null && (m.Score != null || m.Absent)
+                select new { m.Year, m.Month, m.Score, m.Absent, m.SubjectId, SubjectName = subject.Name })
             .ToListAsync(ct);
-        var monthlyMarks = marks
+        var monthlyMarks = marks.Where(m => m.Score != null)
             .Select(m => (Month: $"{m.Year:D4}-{m.Month:D2}", m.SubjectId, m.SubjectName, Score: m.Score!.Value))
+            .ToList();
+        // "Testda qatnashmadi" (2026-12-23): shown per subject, never in an average.
+        var missedMarks = marks.Where(m => m.Absent)
+            .Select(m => (Month: $"{m.Year:D4}-{m.Month:D2}", m.SubjectId, m.SubjectName))
             .ToList();
 
         var months = new List<PortalExamMonthDto>();
@@ -135,15 +139,18 @@ public static class PortalExamResultsService
         var lastSubjectTest = new Dictionary<string, decimal>(StringComparer.Ordinal);
         var lastSubjectMark = new Dictionary<string, decimal>(StringComparer.Ordinal);
         foreach (var month in tests.Select(t => t.Month).Concat(absent).Concat(pending)
-                     .Concat(monthlyMarks.Select(m => m.Month)).Distinct().Order(StringComparer.Ordinal))
+                     .Concat(monthlyMarks.Select(m => m.Month)).Concat(missedMarks.Select(m => m.Month))
+                     .Distinct().Order(StringComparer.Ordinal))
         {
             var mine = tests.Where(t => t.Month == month).Select(t => t.Percent).ToList();
             var testPercent = mine.Count == 0 ? (decimal?)null : ExamScoringService.RoundPoints(mine.Average());
             var myMarks = monthlyMarks.Where(m => m.Month == month).ToList();
             var markAverage = myMarks.Count == 0 ? (decimal?)null : ExamScoringService.RoundPoints(myMarks.Average(m => m.Score));
+            var missed = missedMarks.Where(m => m.Month == month).Select(m => m.SubjectId).ToHashSet(StringComparer.Ordinal);
 
             var subjects = subjectPoints.Where(p => p.Month == month).Select(p => (p.SubjectId, p.Name))
                 .Concat(myMarks.Select(m => (m.SubjectId, Name: m.SubjectName)))
+                .Concat(missedMarks.Where(m => m.Month == month).Select(m => (m.SubjectId, Name: m.SubjectName)))
                 .Distinct()
                 .OrderBy(x => x.Name, StringComparer.Ordinal)
                 .Select(x =>
@@ -154,7 +161,8 @@ public static class PortalExamResultsService
                     var row = new PortalExamMonthSubjectDto(
                         x.SubjectId, x.Name, percent, mark,
                         percent is { } p2 && lastSubjectTest.TryGetValue(x.SubjectId, out var t0) ? p2 - t0 : null,
-                        mark is { } m2 && lastSubjectMark.TryGetValue(x.SubjectId, out var m0) ? m2 - m0 : null);
+                        mark is { } m2 && lastSubjectMark.TryGetValue(x.SubjectId, out var m0) ? m2 - m0 : null,
+                        mark is null && missed.Contains(x.SubjectId));
                     if (percent is { } p3) lastSubjectTest[x.SubjectId] = p3;
                     if (mark is { } m3) lastSubjectMark[x.SubjectId] = m3;
                     return row;
@@ -166,7 +174,7 @@ public static class PortalExamResultsService
                 testPercent, testPercent is { } tp && lastTest is { } lt ? tp - lt : null, mine.Count,
                 absent.Count(a => a == month), pending.Count(p => p == month),
                 markAverage, markAverage is { } ma && lastMark is { } lm ? ma - lm : null, myMarks.Count,
-                subjects));
+                subjects, missed.Count));
 
             lastTest = testPercent ?? lastTest;
             lastMark = markAverage ?? lastMark;

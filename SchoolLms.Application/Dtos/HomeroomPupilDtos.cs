@@ -15,7 +15,7 @@ public record HomeroomGradeDto(string Date, int Period, string SubjectName, int 
 /// <summary>One "Mavsumiy baholash" mark with the name of whoever entered it.</summary>
 public record HomeroomSeasonalMarkDto(
     string SubjectName, string PeriodKind, int Year, int? Month, int? Quarter,
-    decimal? Score, string? Comment, string AuthorName);
+    decimal? Score, string? Comment, string AuthorName, bool Absent = false);
 
 /// <summary>Everything the homeroom teacher sees on one pupil's page.</summary>
 public record HomeroomPupilProgressDto(

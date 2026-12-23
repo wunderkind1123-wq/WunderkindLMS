@@ -74,6 +74,7 @@ function MonthRow({ month }) {
     month.testCount > 0 && `${month.testCount} ta test`,
     month.pendingCount > 0 && `${month.pendingCount} ta test hali kiritilmoqda`,
     month.absentCount > 0 && `${month.absentCount} ta testga kelmagan`,
+    month.markAbsentCount > 0 && `${month.markAbsentCount} ta fandan testda qatnashmadi`,
   ].filter(Boolean)
   const Icon = open ? ChevronUp : ChevronDown
 
@@ -93,7 +94,7 @@ function MonthRow({ month }) {
           {month.subjects.length > 0 && <Icon className="h-4 w-4 shrink-0 text-slate-400" />}
         </span>
         {month.testPercent !== null && <Metric label="Testlar o'rtachasi" value={`${num(month.testPercent)}%`} change={month.testChange} />}
-        {month.markAverage !== null && <Metric label="Oylik baholar o'rtachasi" value={num(month.markAverage)} change={month.markChange} />}
+        {month.markAverage !== null && <Metric label="Oylik baholar o'rtachasi" value={`${num(month.markAverage)}%`} change={month.markChange} />}
         {notes.length > 0 && <span className="mt-1 block text-[12px] text-slate-400">{notes.join(' · ')}</span>}
       </button>
       {open && month.subjects.length > 0 && (
@@ -111,9 +112,10 @@ function MonthRow({ month }) {
                 {s.mark !== null && (
                   <span className="flex items-center justify-end gap-2">
                     <Change value={s.markChange} />
-                    {num(s.mark)} baho
+                    {num(s.mark)}%
                   </span>
                 )}
+                {s.markAbsent && <span className="font-semibold text-amber-600">Testda qatnashmadi</span>}
               </span>
             </div>
           ))}

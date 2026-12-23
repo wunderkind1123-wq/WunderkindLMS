@@ -1173,9 +1173,13 @@ public static class MonitoringService
             var summary = $"Mavsumiy baho: {pupil?.FullName ?? "—"} · {subject} · {period} (onlayn test «{t.Title}»)";
             if (marks.TryGetValue(p.StudentId, out var mark))
             {
-                if (mark.Score == score) continue;
+                if (mark.Score == score && !mark.Absent) continue;
                 var before = new { mark.Score };
                 mark.Score = score;
+                // The pupil did sit it online: no longer "Qatnashmadi", and the percent is the test's own.
+                mark.Absent = false;
+                mark.CorrectCount = null;
+                mark.QuestionCount = null;
                 mark.UpdatedAt = now;
                 db.AuditLogs.Add(AuditService.Entry(SeasonalMarkService.AuditEntity, mark.Id, "update", summary, null,
                     "Onlayn test", before: before, after: new { mark.Score }, studentId: p.StudentId));

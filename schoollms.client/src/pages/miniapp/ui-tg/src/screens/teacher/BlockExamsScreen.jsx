@@ -16,7 +16,10 @@ import { haptic, hapticNotify, useKeyboardOpen } from '../../lib/telegram'
 import {
   analyse,
   blockExamErrorMessage,
+  cellMode,
   cellText,
+  setModeDraft,
+  typedPoints,
   columnHint,
   columnTitle,
   creditOf,
@@ -194,7 +197,7 @@ function EntryScreen({ item, onBack }) {
 
 // Saqlangandan keyin ro'yxat qayta kelganda qoralamalar yangidan boshlanadi.
 function EntryGrid(props) {
-  const signature = useMemo(() => JSON.stringify(props.table.rows.map((r) => [r.participantId, r.status, r.scores])), [props.table])
+  const signature = useMemo(() => JSON.stringify(props.table.rows.map((r) => [r.participantId, r.status, r.scores, r.credits])), [props.table])
   return <GridBody key={signature} {...props} />
 }
 
@@ -273,7 +276,7 @@ function GridBody({ table, busy, notice, onSave, onDirty }) {
                           <p className="truncate text-[13px] font-semibold text-slate-700">{columnTitle(column)}</p>
                           <p className="truncate text-[12px] text-slate-400">{columnHint(column)}</p>
                         </div>
-                        {credit ? (
+                        {credit && cellMode(row, column, drafts) === 'cert' ? (
                           <span className="shrink-0 text-right">
                             <span className="block text-[15px] font-extrabold text-violet-700">{formatNumber(credit.points)}</span>
                             <span className="block max-w-[110px] truncate text-[11px] text-violet-600">{credit.label}</span>
@@ -301,6 +304,19 @@ function GridBody({ table, busy, notice, onSave, onDirty }) {
                           />
                         )}
                       </div>
+                      {credit && (
+                        <CreditChoice
+                          credit={credit}
+                          column={column}
+                          mode={cellMode(row, column, drafts)}
+                          text={cellText(row, column, drafts)}
+                          disabled={locked}
+                          onChange={(mode) => {
+                            haptic('light')
+                            setDrafts((prev) => setModeDraft(prev, row, column, mode))
+                          }}
+                        />
+                      )}
                       {problem && <p className="mt-1 text-[12px] font-semibold text-red-600">{problem}</p>}
                     </div>
                   )
@@ -344,5 +360,39 @@ function GridBody({ table, busy, notice, onSave, onDirty }) {
         </button>
       </div>
     </>
+  )
+}
+
+// Sertifikat yoki test natijasi (2026-12-23). Tanlangan blokning og'irligi bo'yicha (3,1 / 2,1 / 1,1)
+// test bali ham ko'rinadi — o'qituvchi ikkalasini solishtirib tanlaydi.
+function CreditChoice({ credit, column, mode, text, disabled, onChange }) {
+  const points = mode === 'test' ? typedPoints(column, text) : null
+  const option = (value, label) => (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={mode === value}
+      onClick={() => onChange(value)}
+      className={
+        'h-8 flex-1 rounded-lg text-[12px] font-bold disabled:opacity-50 ' +
+        (mode === value ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500')
+      }
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div className="mt-2">
+      <div className="flex gap-0.5 rounded-xl bg-slate-100 p-0.5">
+        {option('cert', `Sertifikat · ${formatNumber(credit.points)}`)}
+        {option('test', 'Test natijasi')}
+      </div>
+      {mode === 'test' && points !== null && (
+        <p className="mt-1 text-[12px] text-slate-500">
+          Test bali: <span className="font-bold text-slate-800">{formatNumber(points)}</span>
+          {points > credit.points ? ' — sertifikatdan yuqori' : points < credit.points ? ' — sertifikatdan past' : ' — sertifikat bilan teng'}
+        </p>
+      )}
+    </div>
   )
 }

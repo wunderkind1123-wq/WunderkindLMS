@@ -10,7 +10,6 @@ import { api } from '../lib/api'
 import {
   PERIOD_KIND_OPTIONS,
   QUARTER_OPTIONS,
-  SCORE_LABEL,
   loadPeriod,
   periodCaption,
   savePeriod,
@@ -44,7 +43,7 @@ export default function SeasonalMarksScreen({ onNavigate, onBack }) {
 
   return (
     <div className="h-full flex flex-col bg-bg">
-      <ScreenHeader title="Mavsumiy baholash" subtitle={`${SCORE_LABEL} · oylik, choraklik, yillik`} onBack={onBack} />
+      <ScreenHeader title="Mavsumiy baholash" subtitle="Oylik test natijasi · foiz hisobida" onBack={onBack} />
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-2 pb-6">
         <PeriodCard period={period} onChange={setPeriod} />

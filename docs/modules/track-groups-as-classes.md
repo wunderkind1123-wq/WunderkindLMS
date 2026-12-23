@@ -152,3 +152,19 @@ jadvallarini o'chirib, yangisini qo'shish imkoni bo'lsin."*
   history intact). Unused templates are still deleted outright. Archived templates are hidden from the template list,
   the week picker and the master grid; the auto-saved "… gacha" versions can now be deleted the same way.
 - Migration `ScheduleTemplateArchive`. Tests: `TrackGroupsAsClassesTests` §7–8.
+
+## Sertifikat yoki test natijasi — 2026-12-23
+
+Client: *"o'quvchi test yechgan fanidan sertifikati mavjud bo'lsa, o'qituvchi shu sertifikat balini
+qoldirishi yoki test natijasi bo'yicha natijani kiritishi mumkin bo'lsin"* (example: the B1 certificate
+gives less than the pupil's block-test score in English).
+
+- A credited cell is no longer locked for the teacher. The PWA and the Mini App show a two-way switch
+  "Sertifikat · N" / "Test natijasi"; in test mode the teacher types correct answers and sees the
+  block-weighted points (3.1 / 2.1 / 1.1 × correct) next to the certificate's.
+- Wire: `ExamEntrySaveScore.useCertificate` — `false` + `correct|points` stores the test (cell's
+  `certificate_id` null), `true` alone goes back to the credit, absent keeps whatever is stored. The
+  entry table reports the choice as `credits[sectionId].usesTest`.
+- `ExamService.SaveEntryAsync` re-applies credits on every save **except** cells that already hold a
+  test result, so saving another subject never undoes the teacher's choice.
+- The admin grid treats a `usesTest` cell as an ordinary editable cell and sends `useCertificate: false`.

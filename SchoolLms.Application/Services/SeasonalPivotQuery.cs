@@ -161,22 +161,26 @@ public sealed class SeasonalPivotQuery(IAppDbContext db)
         var key = sheet.Period.Key;
         var ids = window.Select(p => p.Id).ToList();
         var subjectIds = sheet.SubjectIds;
-        var marks = await db.SeasonalMarks.AsNoTracking()
-            .Where(m => m.PeriodKey == key && m.Score != null
+        var all = await db.SeasonalMarks.AsNoTracking()
+            .Where(m => m.PeriodKey == key && (m.Score != null || m.Absent)
                         && ids.Contains(m.StudentId) && subjectIds.Contains(m.SubjectId))
-            .Select(m => new { m.StudentId, m.SubjectId, Score = m.Score!.Value })
+            .Select(m => new { m.StudentId, m.SubjectId, m.Score, m.Absent })
             .ToListAsync(ct);
+        var marks = all.Where(m => m.Score != null).ToList();
 
         var byPupil = marks
             .GroupBy(m => m.StudentId, StringComparer.Ordinal)
             .ToDictionary(
                 g => g.Key,
-                g => (IReadOnlyDictionary<string, decimal>)g.ToDictionary(m => m.SubjectId, m => m.Score, StringComparer.Ordinal),
+                g => (IReadOnlyDictionary<string, decimal>)g.ToDictionary(m => m.SubjectId, m => m.Score!.Value, StringComparer.Ordinal),
                 StringComparer.Ordinal);
+        // "Testda qatnashmadi" (2026-12-23) — the page lists these under the sheet.
+        var absent = all.Where(m => m.Absent).ToLookup(m => m.StudentId, m => m.SubjectId, StringComparer.Ordinal);
 
         var none = new Dictionary<string, decimal>(StringComparer.Ordinal);
         return [.. window.Select(p => new SeasonalPivotRowDto(
-            p.Id, p.FullName, p.ClassName, byPupil.GetValueOrDefault(p.Id) ?? none))];
+            p.Id, p.FullName, p.ClassName, byPupil.GetValueOrDefault(p.Id) ?? none,
+            absent.Contains(p.Id) ? [.. absent[p.Id]] : null))];
     }
 
     /// <summary>Trimmed, non-empty, distinct ids in the order they came.</summary>

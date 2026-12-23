@@ -153,7 +153,7 @@ public static class HomeroomPupilProgress
             .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         return [.. marks.Select(m => new HomeroomSeasonalMarkDto(
             subjectNames.GetValueOrDefault(m.SubjectId, ""), m.PeriodKind, m.Year, m.Month, m.Quarter,
-            m.Score, m.Comment, authors.GetValueOrDefault(m.CreatedByUserId ?? "", "")))];
+            m.Score, m.Comment, authors.GetValueOrDefault(m.CreatedByUserId ?? "", ""), m.Absent))];
     }
 
     /// <summary>ISO date → ScheduleLesson.Day (0 = Monday … 6 = Sunday); -1 when unreadable.</summary>

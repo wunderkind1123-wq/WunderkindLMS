@@ -190,7 +190,7 @@ export function SeasonalMarksPage() {
 
   /** One inline save. Both fields travel, so the other one is never cleared by accident. */
   const saveRow = async (row: SeasonalMarkRowDto, next: SeasonalMarkUpdate): Promise<boolean> => {
-    if (next.score === null && next.comment === null) {
+    if (next.score === null && next.comment === null && !row.absent) {
       setToast({
         tone: 'error',
         message:
@@ -519,6 +519,9 @@ export function SeasonalMarksPage() {
                           onCommit={(score) => saveRow(row, { score, comment: row.comment })}
                           onInvalid={(message) => setToast({ tone: 'error', message })}
                         />
+                        {row.absent && row.score === null && (
+                          <span className="mt-0.5 block text-xs font-medium text-amber-700">Testda qatnashmadi</span>
+                        )}
                       </td>
                       <td className="px-3 py-2.5">
                         <InlineCommentCell

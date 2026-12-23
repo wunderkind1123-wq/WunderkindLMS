@@ -247,7 +247,11 @@ public sealed record ExamEntryColumnDto(
 /// A certificate credit in one cell: the pupil is exempt from the block and gets
 /// <paramref name="Points"/> — the type's percent of the ceiling (client, 2026-10-31).
 /// </summary>
-public sealed record ExamEntryCreditDto(Guid CertificateId, string Label, decimal Points);
+/// <param name="UsesTest">
+/// The teacher kept the pupil's test result instead of the certificate (client, 2026-12-23: "test
+/// balim sertifikatdan yuqori bo'lsa, test balini kiritish mumkin bo'lsin") — the cell's score is the test's.
+/// </param>
+public sealed record ExamEntryCreditDto(Guid CertificateId, string Label, decimal Points, bool UsesTest = false);
 
 /// <summary>
 /// One participant row. <c>scores</c> has a key for EVERY column —
@@ -286,10 +290,14 @@ public sealed record ExamEntrySaveRow(string? ParticipantId, IReadOnlyList<ExamE
 
 /// <summary>
 /// One cell. <c>points</c> is rounded half-up to two decimals, then range-checked. A DTM-shaped
-/// section takes <c>correct</c> instead (0…question count) and the points are computed. A cell
-/// of a certificate-credited section is ignored — the credit is applied.
+/// section takes <c>correct</c> instead (0…question count) and the points are computed.
+/// <para>
+/// A certificate-credited cell gets the credit unless <c>useCertificate: false</c> — then the sent
+/// test result is stored instead (2026-12-23). <c>useCertificate: true</c> alone switches a cell back
+/// to the certificate. Without the flag the cell keeps whichever was chosen before.
+/// </para>
 /// </summary>
-public sealed record ExamEntrySaveScore(string? SectionId, decimal? Points, int? Correct = null);
+public sealed record ExamEntrySaveScore(string? SectionId, decimal? Points, int? Correct = null, bool? UseCertificate = null);
 
 /// <summary>
 /// <c>{ saved }</c> — the number of rows that changed something. A row that
@@ -375,14 +383,17 @@ public sealed record PortalExamMonthDto(
     string Month,
     decimal? TestPercent, decimal? TestChange, int TestCount, int AbsentCount, int PendingCount,
     decimal? MarkAverage, decimal? MarkChange, int MarkCount,
-    IReadOnlyList<PortalExamMonthSubjectDto> Subjects);
+    IReadOnlyList<PortalExamMonthSubjectDto> Subjects,
+    int MarkAbsentCount = 0);
 
 /// <summary>
 /// One subject of a month: all its blocks together, its seasonal mark, and each one's change from the
 /// previous month that has it (<c>null</c> the first time).
 /// </summary>
+/// <param name="MarkAbsent">The monthly test of this subject was missed — "Testda qatnashmadi" (2026-12-23).</param>
 public sealed record PortalExamMonthSubjectDto(
-    string SubjectId, string Name, decimal? TestPercent, decimal? Mark, decimal? TestChange, decimal? MarkChange);
+    string SubjectId, string Name, decimal? TestPercent, decimal? Mark, decimal? TestChange, decimal? MarkChange,
+    bool MarkAbsent = false);
 
 // ---------------------------------------------------------------------------
 //  Results register (screen 8)

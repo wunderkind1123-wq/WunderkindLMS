@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SchoolLms.Application.Dtos;
 using SchoolLms.Application.Services;
@@ -153,6 +154,48 @@ public class ExamDtmCreditTests(ApiFixture fixture) : IAsyncLifetime
         var mine = results.Value!.Items.Single(r => r.ParticipantId == certifiedRow.ParticipantId);
         Assert.Equal("Milliy sertifikat A", mine.Scores.Single(s => s.SectionId == main.SectionId).Certificate);
         Assert.Null(mine.Scores.Single(s => s.SectionId == second.SectionId).Certificate);
+    }
+
+    /// <summary>
+    /// Mijoz, 2026-12-23: test bali sertifikatnikidan yuqori bo'lsa, o'qituvchi test natijasini qoldiradi
+    /// (useCertificate: false); boshqa saqlash bu tanlovni buzmaydi; useCertificate: true — qaytadan sertifikat.
+    /// </summary>
+    [Fact]
+    public async Task Sertifikat_orniga_test_natijasini_tanlash_mumkin()
+    {
+        await using var db = await NewDbAsync("choice");
+        var w = await SeedAsync(db);
+        var exam = await NewDtmExamAsync(db, w, "2026-11-10");
+        await ExamService.AddParticipantsAsync(db, Actor, exam.Id,
+            new ExamAddParticipantsRequest(null, [w.Certified], null, null), callerHasAdmission: false);
+        var table = (await ExamService.GetEntryTableAsync(db, exam.Id)).Value!;
+        var main = table.Columns.Single(c => c.SubjectId == w.Main);
+        var second = table.Columns.Single(c => c.SubjectId == w.Second);
+        var pid = Assert.Single(table.Rows).ParticipantId;
+
+        // 30 × 3,1 = 93 > sertifikat 86,77.
+        Assert.Null((await ExamService.SaveEntryAsync(db, Actor, exam.Id,
+            [new ExamEntrySaveRow(pid, [new ExamEntrySaveScore(main.SectionId, null, 30, UseCertificate: false)], false)])).Error);
+        var score = db.ExamSectionScores.AsNoTracking().Single(s => s.ParticipantId == pid && s.SectionId == main.SectionId);
+        Assert.Equal((93m, 30, (Guid?)null), (score.Points, score.CorrectCount, score.CertificateId));
+
+        var row = Assert.Single((await ExamService.GetEntryTableAsync(db, exam.Id)).Value!.Rows);
+        Assert.True(row.Credits![main.SectionId].UsesTest);
+        Assert.Equal(93m, row.Scores[main.SectionId]);
+
+        // Boshqa fanni saqlash tanlovni o'zgartirmaydi.
+        Assert.Null((await ExamService.SaveEntryAsync(db, Actor, exam.Id,
+            [new ExamEntrySaveRow(pid, [new ExamEntrySaveScore(second.SectionId, null, 20)], false)])).Error);
+        score = db.ExamSectionScores.AsNoTracking().Single(s => s.ParticipantId == pid && s.SectionId == main.SectionId);
+        Assert.Equal(93m, score.Points);
+        Assert.Equal(93m + 42m, db.ExamParticipants.AsNoTracking().Single(p => p.Id == pid).TotalPoints);
+
+        // Qaytadan sertifikat.
+        Assert.Null((await ExamService.SaveEntryAsync(db, Actor, exam.Id,
+            [new ExamEntrySaveRow(pid, [new ExamEntrySaveScore(main.SectionId, null, null, UseCertificate: true)], false)])).Error);
+        score = db.ExamSectionScores.AsNoTracking().Single(s => s.ParticipantId == pid && s.SectionId == main.SectionId);
+        Assert.Equal((86.77m, w.CertificateId), (score.Points, score.CertificateId));
+        Assert.False(Assert.Single((await ExamService.GetEntryTableAsync(db, exam.Id)).Value!.Rows).Credits![main.SectionId].UsesTest);
     }
 
     [Fact]

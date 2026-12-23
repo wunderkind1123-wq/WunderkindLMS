@@ -486,7 +486,13 @@ internal static class ExamModel
                     "ck_seasonal_marks_comment",
                     "comment is null or char_length(btrim(comment)) >= 3");
                 // An empty row is not a mark — `bulk` deletes instead (§6.6).
-                t.HasCheckConstraint("ck_seasonal_marks_not_empty", "score is not null or comment is not null");
+                t.HasCheckConstraint("ck_seasonal_marks_not_empty", "score is not null or comment is not null or absent");
+                // "Qatnashmadi" has no score (2026-12-23).
+                t.HasCheckConstraint("ck_seasonal_marks_absent", "not absent or (score is null and correct_count is null)");
+                t.HasCheckConstraint(
+                    "ck_seasonal_marks_test",
+                    "(correct_count is null) = (question_count is null) "
+                    + "and (question_count is null or (question_count between 1 and 200 and correct_count between 0 and question_count))");
             });
             e.HasKey(x => x.Id);
             e.Property(x => x.Score).HasPrecision(5, 2);
