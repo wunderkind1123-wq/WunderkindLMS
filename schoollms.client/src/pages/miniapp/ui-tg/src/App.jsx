@@ -10,6 +10,7 @@ import { SessionProvider, useSession } from './lib/session'
 import { api } from './lib/api'
 import { clearOpenTarget, openTarget } from './lib/openTarget'
 import { ErrorState, Loader } from './components/ui'
+import { UpdateBar } from './components/UpdateBar'
 import { TeacherPanel } from './screens/TeacherPanel'
 import { ParentPanel } from './screens/ParentPanel'
 import { LinkScreen } from './screens/LinkScreen'
@@ -82,8 +83,8 @@ function Shell() {
   if (status === 'error') return <ErrorState message={error} onRetry={retry} />
 
   // Keyed by the account: switching accounts (2026-10-08) mounts a fresh panel — no data of the previous one.
-  if (TEACHER_ROLES.includes(user.role)) return <TeacherPanel key={user.id} user={user} />
-  if (PARENT_ROLES.includes(user.role)) return <ParentPanel key={user.id} user={user} />
+  if (TEACHER_ROLES.includes(user.role)) return <><UpdateBar /><TeacherPanel key={user.id} user={user} /></>
+  if (PARENT_ROLES.includes(user.role)) return <><UpdateBar /><ParentPanel key={user.id} user={user} /></>
   if (PANEL_ROLES.includes(user.role)) return <StaffPortal user={user} />
 
   // Admin, kassir va xodim uchun Mini App yo'q — ular veb-panelda ishlaydi.

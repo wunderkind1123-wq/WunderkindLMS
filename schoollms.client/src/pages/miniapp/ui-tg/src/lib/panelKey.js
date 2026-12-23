@@ -13,17 +13,38 @@
  */
 
 const PARAM = 'k'
+const RELOAD_KEY = 'tg_panel_key'
 
 function capture() {
   try {
     const url = new URL(window.location.href)
     const key = url.searchParams.get(PARAM)
-    if (key === null) return ''
+    if (key === null) return takeKept()
     url.searchParams.delete(PARAM)
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
     return key.trim()
   } catch {
     return ''
+  }
+}
+
+/** Yangilanishdan oldin qoldirilgan kalit — bir marta o'qiladi va o'chadi. */
+function takeKept() {
+  const key = sessionStorage.getItem(RELOAD_KEY) || ''
+  sessionStorage.removeItem(RELOAD_KEY)
+  return key
+}
+
+/**
+ * Ilova o'zini yangilashidan oldin (lib/appUpdate.js): kalit manzilda ham, xotirada ham qolmaydi —
+ * usiz token eskirgach foydalanuvchi login ekraniga tushib qolardi.
+ */
+export function keepPanelKeyForReload() {
+  if (!panelKey) return
+  try {
+    sessionStorage.setItem(RELOAD_KEY, panelKey)
+  } catch {
+    /* xotira yopiq — token bilan ochiladi */
   }
 }
 

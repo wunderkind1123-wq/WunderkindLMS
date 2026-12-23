@@ -118,6 +118,18 @@ export async function setDisciplineScoreSince(since: string): Promise<string> {
   return data.since ?? ''
 }
 
+/** Ball saqlash oynasining raqami va "yana qo'yilsin" roziligi. */
+export interface PointSaveOptions {
+  /** Oyna ochilganda bitta: javob yo'qolib qayta bosilsa, server ikkinchi yozuv qo'shmaydi. */
+  requestKey?: string
+  /** `isRepeatQuestion` dan keyin: ha, yana qo'yilsin. */
+  confirm?: boolean
+}
+
+/** Server so'rayapti: hozirgina xuddi shu ball qo'yilgan — yana qo'yilsinmi? */
+export const isRepeatQuestion = (e: unknown): boolean =>
+  (e as { response?: { data?: { code?: string } } })?.response?.data?.code === 'repeat'
+
 /** O'quvchiga sabab bo'yicha ball kiritish. */
 export async function addDisciplinePoint(
   studentId: string,
@@ -125,12 +137,14 @@ export async function addDisciplinePoint(
   note?: string,
   /** Qaysi fan darsida — bo'sh: umumiy. */
   subjectId?: string,
+  options: PointSaveOptions = {},
 ): Promise<DisciplinePoint> {
   const { data } = await api.post<DisciplinePoint>('/admin/discipline/points', {
     studentId,
     reasonId,
     note,
     subjectId,
+    ...options,
   })
   return data
 }
@@ -152,11 +166,13 @@ export async function addClassDisciplinePoint(
   classId: string,
   reasonId: string,
   note?: string,
+  options: PointSaveOptions = {},
 ): Promise<ClassDisciplinePointResult> {
   const { data } = await api.post<ClassDisciplinePointResult>('/admin/discipline/points/class', {
     classId,
     reasonId,
     note,
+    ...options,
   })
   return data
 }

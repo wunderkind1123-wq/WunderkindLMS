@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Send } from 'lucide-react'
 import type { DisciplineReason, DisciplineType, Subject } from '@/types'
 import {
@@ -6,6 +6,7 @@ import {
   disciplineTypeLabel,
   disciplineTypeOf,
   getDisciplineReasons,
+  isRepeatQuestion,
   updateDisciplinePoint,
 } from '@/api/services/discipline'
 import { searchStudents, type StudentListRow } from '@/api/services/studentSearch'
@@ -62,9 +63,14 @@ export function IncidentFormModal({ open, student, editing, onClose, onSaved }: 
   const [found, setFound] = useState<StudentListRow[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // One number per opened form: a retry after a lost answer does not write a second entry.
+  const requestKey = useRef('')
+  // The entry (pupil, reason, subject) the server asked "give it again?" about.
+  const [repeatFor, setRepeatFor] = useState('')
 
   useEffect(() => {
     if (!open) return
+    requestKey.current = crypto.randomUUID()
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the form is reset each time it opens (existing pattern)
     setType(editing ? disciplineTypeOf(editing.points) : 'negative')
     setReasonId(editing?.reasonId ?? '')
@@ -74,6 +80,7 @@ export function IncidentFormModal({ open, student, editing, onClose, onSaved }: 
     setQuery('')
     setFound([])
     setError(null)
+    setRepeatFor('')
     getDisciplineReasons()
       .then((all) => setReasons(all.filter((r) => r.kind === 'other')))
       .catch(() => setReasons([]))
@@ -118,6 +125,8 @@ export function IncidentFormModal({ open, student, editing, onClose, onSaved }: 
   // The edited entry's reason may be an attendance reason or a deleted one — keep it choosable.
   const keepsUnlisted = !!editing?.reasonId && editing.reasonId === reasonId && !selected
   const target = editing ? null : (student ?? picked)
+  const entryKey = `${target?.id}|${reasonId}|${subjectId}`
+  const repeating = !editing && repeatFor === entryKey
 
   const pickType = (next: DisciplineType) => {
     setType(next)
@@ -133,10 +142,14 @@ export function IncidentFormModal({ open, student, editing, onClose, onSaved }: 
         await updateDisciplinePoint(editing.id, reasonId, note.trim())
         onSaved(0)
       } else if (target) {
-        const saved = await addDisciplinePoint(target.id, reasonId, note.trim() || undefined, subjectId || undefined)
+        const saved = await addDisciplinePoint(target.id, reasonId, note.trim() || undefined, subjectId || undefined, {
+          requestKey: requestKey.current,
+          confirm: repeating || undefined,
+        })
         onSaved(saved.notifiedParents ?? 0)
       }
     } catch (e) {
+      setRepeatFor(isRepeatQuestion(e) ? entryKey : '')
       setError(errorText(e, "Saqlab bo'lmadi"))
     } finally {
       setBusy(false)
@@ -157,7 +170,7 @@ export function IncidentFormModal({ open, student, editing, onClose, onSaved }: 
             Bekor qilish
           </Button>
           <Button onClick={submit} disabled={busy || !reasonId || (!editing && !target)}>
-            {busy ? 'Saqlanmoqda...' : 'Saqlash'}
+            {busy ? 'Saqlanmoqda...' : repeating ? "Ha, yana qo'yilsin" : 'Saqlash'}
           </Button>
         </>
       }
@@ -308,7 +321,9 @@ export function IncidentFormModal({ open, student, editing, onClose, onSaved }: 
           onChange={(e) => setNote(e.target.value)}
         />
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && (!repeatFor || repeating) && (
+          <p className={cn('text-sm', repeating ? 'font-medium text-amber-600' : 'text-red-600')}>{error}</p>
+        )}
       </div>
     </Modal>
   )

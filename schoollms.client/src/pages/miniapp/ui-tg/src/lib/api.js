@@ -61,10 +61,15 @@ export class ApiError extends Error {
 /** Mobil tarmoqda osilib qolgan so'rov abadiy "Yuklanmoqda…" ko'rsatib turmasin. */
 const TIMEOUT_MS = 25_000
 
+let pending = 0
+/** Hozir javobi kutilayotgan so'rovlar soni (yangilanish saqlashning o'rtasiga tushmasin). */
+export const pendingRequests = () => pending
+
 /** Tarmoq xatosi (internet yo'q, vaqt tugadi) — `status: 0`. */
 async function send(url, init) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  pending += 1
   try {
     return await fetch(url, { ...init, signal: controller.signal })
   } catch (e) {
@@ -75,6 +80,7 @@ async function send(url, init) {
           : "Internet aloqasi yo'q. Tarmoqni tekshirib, qayta urinib ko'ring.",
     })
   } finally {
+    pending -= 1
     clearTimeout(timer)
   }
 }

@@ -170,7 +170,7 @@ public class DisciplineIncidentsTests(ApiFixture fixture)
         using var admin = fixture.Api.ClientWithToken(fixture.Api.TokenFor(Roles.Admin, user.Id, user.FullName, user.Email));
         var pointId = await AddAsync(admin, w.StudentId, w.PositiveId, null);
         Assert.Equal(HttpStatusCode.OK,
-            (await admin.PostAsJsonAsync($"{Base}/points/class", new { classId = w.ClassId, reasonId = w.PositiveId })).StatusCode);
+            (await admin.PostAsJsonAsync($"{Base}/points/class", new { classId = w.ClassId, reasonId = w.PositiveId, confirm = true })).StatusCode);
 
         await fixture.Api.WithDbAsync(async db =>
         {

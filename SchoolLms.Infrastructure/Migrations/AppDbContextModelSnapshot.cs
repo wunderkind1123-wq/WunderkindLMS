@@ -3367,6 +3367,11 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("created_by_user_id");
 
+                    b.Property<string>("LessonKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("lesson_key");
+
                     b.Property<string>("Note")
                         .IsRequired()
                         .HasColumnType("text")
@@ -3385,6 +3390,11 @@ namespace SchoolLms.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("reason_name");
+
+                    b.Property<string>("RequestKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("request_key");
 
                     b.Property<string>("SourceClassId")
                         .HasColumnType("text")
@@ -3427,6 +3437,16 @@ namespace SchoolLms.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_discipline_points_source_key")
                         .HasFilter("source_key is not null");
+
+                    b.HasIndex("RequestKey", "StudentId", "ReasonId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_discipline_points_request")
+                        .HasFilter("request_key is not null");
+
+                    b.HasIndex("StudentId", "ReasonId", "LessonKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_discipline_points_lesson")
+                        .HasFilter("lesson_key is not null");
 
                     b.ToTable("discipline_points", (string)null);
                 });

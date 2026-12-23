@@ -221,7 +221,7 @@ export const teacherApi = {
   /** Dars ro'yxatidagi har o'quvchi: `{ studentId, remaining, today }` (100 dan boshlanadigan ball). */
   disciplineScores: (ownerId) => api.get(`${BASE}/discipline/scores${qs({ ownerId })}`),
   /** Bitta o'quvchi: ball, bugungi ballar va oxirgi yozuvlar (`canDelete` — o'zim bugun qo'yganim). */
-  disciplinePoints: (studentId) => api.get(`${BASE}/discipline/points${qs({ studentId })}`),
+  disciplinePoints: (studentId, lesson = {}) => api.get(`${BASE}/discipline/points${qs({ studentId, ...lesson })}`),
   /** Darhol saqlanadi — darsning "Saqlash" tugmasiga bog'liq emas. */
   addDisciplinePoint: (body) => api.post(`${BASE}/discipline/points`, body),
   /** Faqat o'zim bugun qo'ygan yozuv. */

@@ -107,3 +107,21 @@ academic years); nothing was written to EduSchool.
 - Ids are uuid5 of the EduSchool ids (namespace `5d1f3c8a-7b2e-4f60-9a4d-e2c81b7f0a35`; generator in the git-ignored `docs/import/behaviour_2026_10_17/`), every
   insert `ON CONFLICT DO NOTHING` — a re-run adds nothing. Undo = delete those ids. Backup before the run:
   `/backups/pre-behaviour-import_20261017-091709.dump` in the prod DB container.
+
+## No double entries (client, 2026-12-22)
+
+- **Once per lesson (teachers).** `POST /api/teacher/discipline/points` takes `period`; owner + subject +
+  date + period make `discipline_points.lesson_key`. The same reason for the same pupil in the same lesson →
+  409; the sheet greys the reason out (`lessonTakenReasonIds`). Penalties too. The subject's second lesson of
+  the day is a different key. The office is not bound by it. Older entries have no key and were left alone.
+- **Retry after a lost answer (everyone).** Every opened form sends a `requestKey`; the same key, pupil and
+  reason returns the saved entry with `alreadySaved: true` — no second entry, no second Telegram message.
+- **The office is asked** when the same reason (and subject) was given in the last 2 minutes: 409 with
+  `code: "repeat"`, repeated with `confirm: true`.
+- **An app opened before this rule** sends no `period`. Its entry gets the lesson key with number 0, and the same
+  teacher + pupil + subject + reason on the same day → 409 asking to reopen the app.
+- **Open apps move to a new version themselves** (`ui-tg/src/lib/appUpdate.js`): checked every 2 minutes and on
+  return to the screen; reloaded only when nothing can be lost (no field, dialog, request or `data-unsaved` on
+  screen), otherwise the "Yangi versiya chiqdi" bar. A form made only of buttons must set `data-unsaved`.
+- Both keys have unique indexes, so simultaneous taps cannot pass. After the save the message to parents no
+  longer depends on the phone's connection.

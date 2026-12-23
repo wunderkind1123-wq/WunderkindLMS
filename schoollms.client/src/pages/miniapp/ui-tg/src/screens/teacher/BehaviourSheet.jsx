@@ -6,7 +6,7 @@
  * o'quvchining joriy bali (100 dan boshlanadi) va bugungi o'zgarishi; pastda oxirgi yozuvlar —
  * o'qituvchi faqat o'zi BUGUN qo'yganini o'chira oladi (server ham shuni tekshiradi).
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Send, Trash2 } from 'lucide-react'
 import { useAsync } from '../../lib/useAsync'
 import { teacherApi } from '../../lib/teacherApi'
@@ -26,10 +26,22 @@ export function signedPoints(p) {
   return '0'
 }
 
+/** Har ochilgan oynaga bitta raqam (eski telefonlarda `crypto.randomUUID` bo'lmasligi mumkin). */
+function newRequestKey() {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`
+}
+
 // ownerId — darsning egasi (blok guruhida ball blok guruhi va manba sinfiga yoziladi, docs/modules/blocks.md).
 // subjectId — dars fani: ota-ona "qaysi fandan" rag'bat/jarima olganini ko'radi.
-export function BehaviourSheet({ student, ownerId, subjectId, reasons, onClose, onChanged }) {
-  const q = useAsync(() => teacherApi.disciplinePoints(student.id), [student.id])
+// period — dars raqami: bitta darsda bitta sabab bilan ball bir marta qo'yiladi (mijoz, 2026-12-22).
+export function BehaviourSheet({ student, ownerId, subjectId, period, reasons, onClose, onChanged }) {
+  const q = useAsync(
+    () => teacherApi.disciplinePoints(student.id, { ownerId, subjectId, period }),
+    [student.id, ownerId, subjectId, period],
+  )
+  // Shu oynaning raqami: javob yo'qolib qayta bosilsa, server ikkinchi yozuv qo'shmaydi.
+  const requestKey = useRef(null)
+  if (requestKey.current === null) requestKey.current = newRequestKey()
   // Most entries teachers make are violations — the sheet opens on "Salbiy".
   const [type, setType] = useState('negative')
   const [reasonId, setReasonId] = useState(null)
@@ -44,27 +56,51 @@ export function BehaviourSheet({ student, ownerId, subjectId, reasons, onClose, 
   )
   // Muddatli sabab (haftasiga / oyiga bir marta) shu o'quvchiga shu muddatda qo'yilgan bo'lsa — tanlanmaydi.
   const taken = useMemo(() => new Set(q.data?.takenReasonIds ?? []), [q.data])
-  const selected = ofType.find((r) => r.id === reasonId && !taken.has(r.id)) || null
+  const lessonTaken = useMemo(() => new Set(q.data?.lessonTakenReasonIds ?? []), [q.data])
+  const selected = ofType.find((r) => r.id === reasonId && !taken.has(r.id) && !lessonTaken.has(r.id)) || null
+  // Xatodan keyin ro'yxat yangilanadi: ball aslida saqlangan bo'lsa, xato o'rniga shuni aytamiz.
+  const [saved, setSaved] = useState(false)
+  const alreadyGiven = saved || Boolean(error && reasonId && lessonTaken.has(reasonId))
 
   const pickType = (next) => {
     haptic()
     setType(next)
     setReasonId(null)
+    setSaved(false)
+    setError(null)
   }
 
   const save = async () => {
     if (!selected || saving) return
     setSaving(true)
+    setSaved(false)
     setError(null)
     try {
-      await teacherApi.addDisciplinePoint({ studentId: student.id, reasonId: selected.id, note: note.trim() || null, ownerId: ownerId ?? null, subjectId: subjectId ?? null })
+      const result = await teacherApi.addDisciplinePoint({
+        studentId: student.id,
+        reasonId: selected.id,
+        note: note.trim() || null,
+        ownerId: ownerId ?? null,
+        subjectId: subjectId ?? null,
+        period: period ?? null,
+        requestKey: requestKey.current,
+      })
       hapticNotify('success')
       onChanged?.()
+      if (result?.alreadySaved) {
+        // Birinchi bosishda saqlangan ekan — oynani yopmay, shuni ko'rsatamiz.
+        setSaved(true)
+        setSaving(false)
+        q.reload()
+        return
+      }
       onClose()
     } catch (e) {
       hapticNotify('error')
       setError(e?.message || "Saqlab bo'lmadi")
       setSaving(false)
+      q.reload()
+      onChanged?.()
     }
   }
 
@@ -75,6 +111,7 @@ export function BehaviourSheet({ student, ownerId, subjectId, reasons, onClose, 
     try {
       await teacherApi.deleteDisciplinePoint(item.id)
       haptic('medium')
+      setSaved(false)
       q.reload()
       onChanged?.()
     } catch (e) {
@@ -142,7 +179,8 @@ export function BehaviourSheet({ student, ownerId, subjectId, reasons, onClose, 
         <div className="mt-3 flex flex-wrap gap-2">
           {ofType.map((r) => {
             const on = r.id === reasonId
-            const used = taken.has(r.id)
+            const inLesson = lessonTaken.has(r.id)
+            const used = inLesson || taken.has(r.id)
             return (
               <button
                 key={r.id}
@@ -151,6 +189,8 @@ export function BehaviourSheet({ student, ownerId, subjectId, reasons, onClose, 
                 onClick={() => {
                   haptic()
                   setReasonId(on ? null : r.id)
+                  setSaved(false)
+                  setError(null)
                 }}
                 title={r.description || r.name}
                 className={
@@ -162,7 +202,10 @@ export function BehaviourSheet({ student, ownerId, subjectId, reasons, onClose, 
                 <span className={on ? '' : r.points < 0 ? 'text-red-600' : 'text-emerald-700'}>
                   {signedPoints(r.points)}
                 </span>
-                {r.period && r.period !== 'none' && (
+                {inLesson && (
+                  <span className="block text-[11px] font-medium text-slate-400">Bu darsda qo'yilgan</span>
+                )}
+                {!inLesson && r.period && r.period !== 'none' && (
                   <span className="block text-[11px] font-medium text-slate-400">
                     {used
                       ? r.period === 'week' ? 'Shu hafta qo\'yilgan' : 'Shu oy qo\'yilgan'
@@ -193,7 +236,11 @@ export function BehaviourSheet({ student, ownerId, subjectId, reasons, onClose, 
         />
       </label>
 
-      {error && <p className="mt-3 text-[13px] font-medium text-red-600">{error}</p>}
+      {alreadyGiven ? (
+        <p className="mt-3 text-[13px] font-medium text-emerald-700">Ball qo'yilgan. Ikkinchi marta yozilmadi.</p>
+      ) : (
+        error && <p className="mt-3 text-[13px] font-medium text-red-600">{error}</p>
+      )}
 
       <p className="mb-1 mt-5 text-[13px] font-semibold text-slate-500">Oxirgi yozuvlar</p>
       {q.loading && !data ? (

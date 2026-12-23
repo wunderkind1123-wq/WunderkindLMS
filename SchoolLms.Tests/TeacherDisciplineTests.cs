@@ -146,10 +146,23 @@ public class TeacherDisciplineTests(ApiFixture fixture)
         {
             var lastMonth = AppClock.Now.AddMonths(-1).ToString("o");
             foreach (var p in await db.DisciplinePoints.Where(p => p.ReasonId == w.PositiveId).ToListAsync())
+            {
                 p.CreatedAt = lastMonth;
+                p.LessonKey = null; // the key carries the day of the entry
+            }
             await db.SaveChangesAsync();
         });
         Assert.Equal(HttpStatusCode.OK, (await Add(w.T, w.A1, w.PositiveId)).StatusCode);
+    }
+
+    /// <summary>An app opened before the lesson rule: once a day per teacher, and another teacher is not held back.</summary>
+    [Fact]
+    public async Task Two_teachers_with_an_old_app_may_give_the_same_reason()
+    {
+        var w = await SeedAsync();
+        Assert.Equal(HttpStatusCode.OK, (await Add(w.T, w.A1, w.PositiveId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Add(w.T, w.A1, w.PositiveId)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Add(w.H2, w.A1, w.PositiveId)).StatusCode);
     }
 
     [Theory]

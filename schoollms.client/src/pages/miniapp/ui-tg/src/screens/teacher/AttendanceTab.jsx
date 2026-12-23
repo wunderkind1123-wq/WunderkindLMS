@@ -631,6 +631,7 @@ function LessonAttendance({ lesson, quarter, date, isToday = true, reasons, canM
               student={sheetStudent}
               ownerId={classId}
               subjectId={subjectId}
+              period={period}
               reasons={behaviourReasons.data}
               onClose={closeSheet}
               onChanged={behaviourScores.reload}

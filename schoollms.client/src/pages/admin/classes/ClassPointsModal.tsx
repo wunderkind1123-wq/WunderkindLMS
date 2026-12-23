@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { DisciplineReason, DisciplineType } from '@/types'
 import {
   addClassDisciplinePoint,
   disciplineTypeLabel,
   disciplineTypeOf,
   getDisciplineReasons,
+  isRepeatQuestion,
 } from '@/api/services/discipline'
 import { cn } from '@/lib/utils'
 import { Modal } from '@/components/ui/Modal'
@@ -41,12 +42,18 @@ export function ClassPointsModal({ open, classId, className, isTrack = false, on
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Har ochilgan oynaga bitta raqam: javob yo'qolib qayta bosilsa, sinfga ikkinchi marta yozilmaydi.
+  const requestKey = useRef('')
+  // Server "yana qo'yilsinmi?" deb so'ragan sabab.
+  const [repeatFor, setRepeatFor] = useState('')
 
   useEffect(() => {
     if (!open) return
+    requestKey.current = crypto.randomUUID()
     // eslint-disable-next-line react-hooks/set-state-in-effect -- oyna ochilganda oldingi tanlov tozalanadi (maqsadli, loyihadagi mavjud naqsh)
     setNote('')
     setError(null)
+    setRepeatFor('')
     setType('negative')
     setReasonId('')
     getDisciplineReasons().then((all) => {
@@ -66,12 +73,17 @@ export function ClassPointsModal({ open, classId, className, isTrack = false, on
     setReasonId('')
   }
 
+  const repeating = repeatFor !== '' && repeatFor === reasonId
+
   const handleSubmit = async () => {
     if (!selected || busy) return
     setBusy(true)
     setError(null)
     try {
-      const result = await addClassDisciplinePoint(classId, reasonId, note.trim() || undefined)
+      const result = await addClassDisciplinePoint(classId, reasonId, note.trim() || undefined, {
+        requestKey: requestKey.current,
+        confirm: repeating || undefined,
+      })
       alert(
         `${result.applied} ta o'quvchiga ball qo'yildi`
           + (result.notifiedParents > 0 ? ` — ${result.notifiedParents} ta ota-onaga xabar yuborildi` : '')
@@ -79,6 +91,7 @@ export function ClassPointsModal({ open, classId, className, isTrack = false, on
       )
       onDone()
     } catch (e) {
+      setRepeatFor(isRepeatQuestion(e) ? reasonId : '')
       setError(
         (e as { response?: { data?: { message?: string } } })?.response?.data?.message ??
           "Ball qo'yib bo'lmadi",
@@ -100,7 +113,7 @@ export function ClassPointsModal({ open, classId, className, isTrack = false, on
             Bekor qilish
           </Button>
           <Button onClick={handleSubmit} disabled={busy || !selected}>
-            {busy ? 'Bajarilmoqda...' : 'Kiritish'}
+            {busy ? 'Bajarilmoqda...' : repeating ? "Ha, yana qo'yilsin" : 'Kiritish'}
           </Button>
         </>
       }
@@ -170,7 +183,9 @@ export function ClassPointsModal({ open, classId, className, isTrack = false, on
           onChange={(e) => setNote(e.target.value)}
         />
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {error && (!repeatFor || repeating) && (
+          <p className={cn('text-sm', repeating ? 'font-medium text-amber-600' : 'text-red-600')}>{error}</p>
+        )}
       </div>
     </Modal>
   )

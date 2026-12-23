@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Plus,
   History,
@@ -19,6 +19,7 @@ import {
   deleteDisciplinePoint,
   downloadDisciplineScores,
   getDisciplineScoreSince,
+  isRepeatQuestion,
   setDisciplineScoreSince,
 } from '@/api/services/discipline'
 import { cn, formatDate } from '@/lib/utils'
@@ -60,6 +61,12 @@ export function BallarNazoratiPage() {
   const [reasonId, setReasonId] = useState('')
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
+  const [entryError, setEntryError] = useState<string | null>(null)
+  // Har ochilgan oynaga bitta raqam: javob yo'qolib qayta bosilsa, ikkinchi yozuv tushmaydi.
+  const requestKey = useRef('')
+  // Server "yana qo'yilsinmi?" deb so'ragan sabab.
+  const [repeatFor, setRepeatFor] = useState('')
+  const repeating = repeatFor !== '' && repeatFor === reasonId
 
   // Hisob boshlanish kuni ('' — butun tarix). Yangi o'quv yili: shu kundan hamma 100 dan.
   const [since, setSince] = useState('')
@@ -162,16 +169,28 @@ export function BallarNazoratiPage() {
     setEntryFor(row)
     setReasonId(reasons[0]?.id ?? '')
     setNote('')
+    setEntryError(null)
+    setRepeatFor('')
+    requestKey.current = crypto.randomUUID()
   }
 
   const submitEntry = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!entryFor || !reasonId || saving) return
     setSaving(true)
+    setEntryError(null)
     try {
-      const p = await addDisciplinePoint(entryFor.studentId, reasonId, note.trim() || undefined)
+      const p = await addDisciplinePoint(entryFor.studentId, reasonId, note.trim() || undefined, undefined, {
+        requestKey: requestKey.current,
+        confirm: repeating || undefined,
+      })
       applyDelta(entryFor.studentId, p.points)
       setEntryFor(null)
+    } catch (err) {
+      setRepeatFor(isRepeatQuestion(err) ? reasonId : '')
+      setEntryError(
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Saqlab bo'lmadi",
+      )
     } finally {
       setSaving(false)
     }
@@ -421,7 +440,7 @@ export function BallarNazoratiPage() {
               Bekor qilish
             </Button>
             <Button type="submit" form="entry-form" disabled={!reasonId || saving}>
-              {saving ? 'Saqlanmoqda...' : 'Kiritish'}
+              {saving ? 'Saqlanmoqda...' : repeating ? "Ha, yana qo'yilsin" : 'Kiritish'}
             </Button>
           </>
         }
@@ -471,6 +490,9 @@ export function BallarNazoratiPage() {
             onChange={(e) => setNote(e.target.value)}
             placeholder="masalan: 3-darsda"
           />
+          {entryError && (!repeatFor || repeating) && (
+            <p className={cn('text-sm', repeating ? 'font-medium text-amber-600' : 'text-red-600')}>{entryError}</p>
+          )}
         </form>
       </Modal>
 

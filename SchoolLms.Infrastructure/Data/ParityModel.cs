@@ -284,6 +284,14 @@ internal static class ParityModel
             e.Property(x => x.SourceKey).HasMaxLength(200);
             e.HasIndex(x => x.SourceKey).IsUnique().HasFilter("source_key is not null")
                 .HasDatabaseName("ux_discipline_points_source_key");
+
+            // Bitta darsda bitta sabab — bir marta; qayta yuborilgan so'rov — bitta yozuv (2026-12-22).
+            e.Property(x => x.LessonKey).HasMaxLength(200);
+            e.HasIndex(x => new { x.StudentId, x.ReasonId, x.LessonKey }).IsUnique().HasFilter("lesson_key is not null")
+                .HasDatabaseName("ux_discipline_points_lesson");
+            e.Property(x => x.RequestKey).HasMaxLength(64);
+            e.HasIndex(x => new { x.RequestKey, x.StudentId, x.ReasonId }).IsUnique().HasFilter("request_key is not null")
+                .HasDatabaseName("ux_discipline_points_request");
         });
     }
 

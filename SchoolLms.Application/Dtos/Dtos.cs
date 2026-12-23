@@ -694,7 +694,12 @@ public record DisciplineScoreRowDto(
     string StudentId, string FullName, string ClassName, int Plus, int Minus, int Remaining,
     string? TrackName = null);
 /// <summary>O'quvchiga ball kiritish so'rovi (sabab bo'yicha).</summary>
-public record AddDisciplinePointRequest(string StudentId, string ReasonId, string? Note, string? OwnerId = null, string? SubjectId = null);
+/// <param name="Period">The lesson's number on the timetable — the teacher's lesson screen sends it.</param>
+/// <param name="RequestKey">The form's number for this save; a retry repeats it and writes nothing new.</param>
+/// <param name="Confirm">The office agreed to give the same points again right after the first.</param>
+public record AddDisciplinePointRequest(
+    string StudentId, string ReasonId, string? Note, string? OwnerId = null, string? SubjectId = null,
+    int? Period = null, string? RequestKey = null, bool Confirm = false);
 /// <summary>
 /// Butun sinfga bitta intizomiy ball kiritish (C-6, students-parity.md §2.2.3): sinfning HAR
 /// BIR faol o'quvchisiga bir xil sabab bilan alohida yozuv qo'shiladi — EduSchool'dagi
@@ -703,9 +708,10 @@ public record AddDisciplinePointRequest(string StudentId, string ReasonId, strin
 /// <c>ClassId</c> yo'nalish guruhining id'si ham bo'lishi mumkin — unda ball guruhning faol
 /// a'zolariga yoziladi (9–11-sinflar yo'nalish bo'yicha o'qiydi, track-groups-as-classes.md).
 /// </summary>
-public record AddClassDisciplinePointRequest(string ClassId, string ReasonId, string? Note, string? SubjectId = null);
+public record AddClassDisciplinePointRequest(
+    string ClassId, string ReasonId, string? Note, string? SubjectId = null, string? RequestKey = null, bool Confirm = false);
 /// <summary>Sinf bo'ylab ball kiritish natijasi: nechta o'quvchiga yozildi, nechtasiga ota-onaga xabar ketdi.</summary>
-public record ClassDisciplinePointResultDto(int Applied, int NotifiedParents, List<DisciplinePointDto> Items, int Skipped = 0);
+public record ClassDisciplinePointResultDto(int Applied, int NotifiedParents, List<DisciplinePointDto> Items, int Skipped = 0, bool AlreadySaved = false);
 /// <summary>Bitta intizomiy ball yozuvi (tarix). <c>Source</c>: "manual" (qo'lda, o'chirsa bo'ladi) yoki "attendance" (jurnal davomati, faqat ko'rish).</summary>
 /// <param name="NotifiedParents">
 /// Shu ball haqida ota-onaga HAQIQATAN yuborilgan Telegram xabarlari soni (§6.3, 4-qadam).
@@ -719,7 +725,7 @@ public record DisciplinePointDto(
     string Id, string StudentId, string ReasonName, int Points, string Note, string CreatedAt,
     string CreatedBy, string Source, int NotifiedParents = 0,
     string? ReasonId = null, string? UpdatedAt = null, string? UpdatedBy = null,
-    string? SubjectName = null);
+    string? SubjectName = null, bool AlreadySaved = false);
 /// <summary>O'quvchi/ota-ona ilovasi uchun intizomiy ball: qoldi + plus/minus + tarix (100 dan boshlanadi).</summary>
 public record StudentDisciplineDto(int Remaining, int Plus, int Minus, List<DisciplinePointDto> Items);
 
@@ -781,12 +787,13 @@ public record TeacherDisciplineScoreDto(string StudentId, int Remaining, int Tod
 /// </summary>
 public record TeacherDisciplinePointDto(
     string Id, string ReasonName, int Points, string Note, string CreatedAt, string CreatedBy,
-    string Source, bool CanDelete, int NotifiedParents = 0, string? SubjectName = null);
+    string Source, bool CanDelete, int NotifiedParents = 0, string? SubjectName = null, bool AlreadySaved = false);
 
 /// <summary>A pupil's behaviour for the teacher: score, today's points and the recent history.</summary>
 public record TeacherStudentDisciplineDto(
     string StudentId, string FullName, int Remaining, int Plus, int Minus, int Today,
-    IReadOnlyList<TeacherDisciplinePointDto> Items, IReadOnlyList<string>? TakenReasonIds = null);
+    IReadOnlyList<TeacherDisciplinePointDto> Items, IReadOnlyList<string>? TakenReasonIds = null,
+    IReadOnlyList<string>? LessonTakenReasonIds = null);
 /// <summary>O'quvchini arxivdan qaytarish — ixtiyoriy yangi parol (arxivlanganda parol bloklangan edi).</summary>
 public record RestoreStudentRequest(string? NewPassword);
 

@@ -384,6 +384,10 @@ public class DisciplineController(
         var student = await db.Students.FindAsync([req.StudentId], ct);
         if (student is null) return NotFound(new { message = "O'quvchi topilmadi" });
 
+        // A retry of a save whose answer was lost: the entry is there, nothing new is written or sent.
+        var requestKey = DisciplineIncidents.CleanRequestKey(req.RequestKey);
+        if (await SavedPointAsync(requestKey, student.Id, req.ReasonId, ct) is { } saved) return saved;
+
         string name;
         int pts;
         var dr = await db.DisciplineReasons.FindAsync([req.ReasonId], ct);
@@ -402,6 +406,8 @@ public class DisciplineController(
             if (ar is null) return BadRequest(new { message = "Sabab tanlanmadi" });
             name = ar.Name; pts = ar.Points;
         }
+        if (!req.Confirm && await DisciplineIncidents.GivenJustNowAsync(db, req.ReasonId, req.SubjectId, [student.Id], ct))
+            return RepeatQuestion("Bu o'quvchiga hozirgina shu sabab bilan ball qo'yilgan. Yana qo'yilsinmi?");
 
         var user = await db.Users.FindAsync([Uid], ct);
         var p = new DisciplinePoint
@@ -414,6 +420,7 @@ public class DisciplineController(
             CreatedAt = AppClock.Now.ToString("o"),
             CreatedBy = user?.FullName ?? "Administrator",
             CreatedByUserId = string.IsNullOrEmpty(Uid) ? null : Uid,
+            RequestKey = requestKey,
         };
         (p.SubjectId, p.SubjectName) = await DisciplineIncidents.SubjectAsync(db, req.SubjectId, ct);
         db.DisciplinePoints.Add(p);
@@ -422,17 +429,48 @@ public class DisciplineController(
             $"Intizomiy ball: {student.FullName} — {name} ({Signed(pts)})"
             + (p.Note.Length > 0 ? $": \"{p.Note}\"" : ""),
             after: PointView(p), studentId: student.Id);
-        await db.SaveChangesAsync(ct);
-        await DailyAttendanceService.AfterPenaltyChangeAsync(db, student.Id, p.CreatedAt, [name], ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (DisciplineIncidents.IsDuplicate(ex))
+        {
+            db.ChangeTracker.Clear();
+            if (await SavedPointAsync(requestKey, student.Id, req.ReasonId, ct) is { } other) return other;
+            throw;
+        }
+        // The entry exists now and a retry will not repeat these steps — a lost connection must not cancel them.
+        await DailyAttendanceService.AfterPenaltyChangeAsync(db, student.Id, p.CreatedAt, [name], CancellationToken.None);
 
         // Xabar YOZUVDAN KEYIN: yuborish muvaffaqiyatsiz bo'lsa ham ball saqlanib qolsin.
         // `dr is null` — davomat sababi, unda `notify_parent` ustuni umuman yo'q.
-        var notified = dr is null ? 0 : await Notifier.NotifyAsync(student, dr, p, ct);
+        var notified = dr is null ? 0 : await Notifier.NotifyAsync(student, dr, p, CancellationToken.None);
 
         return new DisciplinePointDto(
             p.Id, p.StudentId, name, pts, p.Note, p.CreatedAt, p.CreatedBy, "manual", notified, p.ReasonId,
             SubjectName: p.SubjectName);
     }
+
+    /// <summary>409 with a code the screens turn into a "give it again?" button (<c>confirm: true</c>).</summary>
+    private ConflictObjectResult RepeatQuestion(string message) => Conflict(new { message, code = "repeat" });
+
+    /// <summary>The entry this request number already saved for the pupil, or null.</summary>
+    private async Task<DisciplinePointDto?> SavedPointAsync(
+        string? requestKey, string studentId, string reasonId, CancellationToken ct) =>
+        (await DisciplineIncidents.SavedByRequestAsync(db, requestKey, reasonId, Uid, ct))
+            .FirstOrDefault(p => p.StudentId == studentId) is { } p ? SavedDto(p) : null;
+
+    /// <summary>What this request number already saved for a whole class, or null.</summary>
+    private async Task<ClassDisciplinePointResultDto?> SavedClassAsync(string? requestKey, string reasonId, CancellationToken ct)
+    {
+        var points = await DisciplineIncidents.SavedByRequestAsync(db, requestKey, reasonId, Uid, ct);
+        return points.Count == 0 ? null
+            : new ClassDisciplinePointResultDto(points.Count, 0, points.Select(SavedDto).ToList(), AlreadySaved: true);
+    }
+
+    private static DisciplinePointDto SavedDto(DisciplinePoint p) => new(
+        p.Id, p.StudentId, p.ReasonName, p.Points, p.Note, p.CreatedAt, p.CreatedBy, "manual", 0, p.ReasonId,
+        SubjectName: p.SubjectName, AlreadySaved: true);
 
     /// <summary>
     /// Bitta sabab bilan SINFNING HAR BIR faol o'quvchisiga alohida ball yozuvi qo'shadi
@@ -462,6 +500,9 @@ public class DisciplineController(
         if (!dr.IsActive) return BadRequest(new { message = "Bu sabab faol emas" });
         if (!MayUse(dr)) return NotOwner();
 
+        var requestKey = DisciplineIncidents.CleanRequestKey(req.RequestKey);
+        if (await SavedClassAsync(requestKey, dr.Id, ct) is { } saved) return saved;
+
         var memberIds = track?.StudentIds ?? [];
         var students = cls is not null
             ? await db.Students.Where(s => !s.IsArchived && s.ClassName == cls.Name).ToListAsync(ct)
@@ -474,6 +515,10 @@ public class DisciplineController(
             db, dr, students.Select(s => s.Id).ToList(), AppClock.Today, ct: ct);
         var skipped = students.RemoveAll(s => taken.Contains(s.Id));
         if (students.Count == 0) return Conflict(new { message = DisciplineIncidents.PeriodTakenMessage(dr) });
+        if (!req.Confirm && await DisciplineIncidents.GivenJustNowAsync(
+                db, dr.Id, req.SubjectId, students.Select(s => s.Id).ToList(), ct))
+            return RepeatQuestion(
+                "Bu ro'yxatdagi o'quvchi(lar)ga hozirgina shu sabab bilan ball qo'yilgan. Hammasiga yana qo'yilsinmi?");
 
         var user = await db.Users.FindAsync([Uid], ct);
         var note = (req.Note ?? "").Trim();
@@ -495,6 +540,7 @@ public class DisciplineController(
                 CreatedByUserId = string.IsNullOrEmpty(Uid) ? null : Uid,
                 SubjectId = subjectId,
                 SubjectName = subjectName,
+                RequestKey = requestKey,
             };
             db.DisciplinePoints.Add(p);
             pairs.Add((student, p));
@@ -503,17 +549,26 @@ public class DisciplineController(
                 + (note.Length > 0 ? $": \"{note}\"" : ""),
                 after: PointView(p), studentId: student.Id);
         }
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (DisciplineIncidents.IsDuplicate(ex))
+        {
+            db.ChangeTracker.Clear();
+            if (await SavedClassAsync(requestKey, dr.Id, ct) is { } other) return other;
+            throw;
+        }
 
         foreach (var (student, p) in pairs)
-            await DailyAttendanceService.AfterPenaltyChangeAsync(db, student.Id, p.CreatedAt, [dr.Name], ct);
+            await DailyAttendanceService.AfterPenaltyChangeAsync(db, student.Id, p.CreatedAt, [dr.Name], CancellationToken.None);
 
         // Xabarlar YOZUVDAN KEYIN: bittasi yuborilmasa ham, ballarning hammasi allaqachon saqlangan.
         var items = new List<DisciplinePointDto>();
         var notifiedTotal = 0;
         foreach (var (student, p) in pairs)
         {
-            var notified = await Notifier.NotifyAsync(student, dr, p, ct);
+            var notified = await Notifier.NotifyAsync(student, dr, p, CancellationToken.None);
             notifiedTotal += notified;
             items.Add(new DisciplinePointDto(
                 p.Id, p.StudentId, dr.Name, dr.Points, p.Note, p.CreatedAt, p.CreatedBy, "manual", notified, p.ReasonId,
@@ -797,6 +852,13 @@ public class DisciplineController(
                 (p.ReasonName, p.Points) = (ar.Name, ar.Points);
             }
             p.ReasonId = reasonId;
+            // The office is not bound by "once per lesson": if the new reason is already there, the edited
+            // entry leaves the lesson instead of hitting the unique index.
+            if (p.LessonKey is not null && await db.DisciplinePoints.AnyAsync(
+                    x => x.Id != p.Id && x.StudentId == p.StudentId && x.ReasonId == reasonId && x.LessonKey == p.LessonKey, ct))
+                p.LessonKey = null;
+            // The request number belongs to the reason it was saved with.
+            p.RequestKey = null;
         }
         p.Note = (req.Note ?? "").Trim();
 

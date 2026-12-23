@@ -854,6 +854,19 @@ public class DisciplinePoint
 
     /// <summary>Fan nomi (nusxa — fan keyin o'zgarsa/o'chsa ham tarix saqlanadi). null — umumiy.</summary>
     public string? SubjectName { get; set; }
+
+    /// <summary>
+    /// The lesson a teacher recorded it in (<c>DisciplineIncidents.LessonKey</c>: owner, subject, date,
+    /// period). One pupil gets one entry per reason in a lesson — a unique index holds it (client,
+    /// 2026-12-22). null — recorded outside a lesson (the office) or before the rule.
+    /// </summary>
+    public string? LessonKey { get; set; }
+
+    /// <summary>
+    /// The form's own number for this save. A retry after a lost answer carries the same one, so the
+    /// entry is not written twice (unique per pupil and reason). null — an automatic or older entry.
+    /// </summary>
+    public string? RequestKey { get; set; }
 }
 
 /// <summary>

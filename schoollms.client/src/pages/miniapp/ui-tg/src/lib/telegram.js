@@ -21,6 +21,16 @@ export const inTelegram = Boolean(tg?.initData)
  */
 export const initData = tg?.initData ?? ''
 
+/**
+ * Imzo bilan qayta kirsa bo'ladimi: server 24 soatdan eskisini rad etadi (TelegramInitData.MaxAge).
+ * Zaxira bilan — 23 soat. Imzosiz ochilganda (bot tugmasi, brauzer) cheklov yo'q.
+ */
+export function initDataFresh() {
+  if (!initData) return true
+  const authDate = Number(new URLSearchParams(initData).get('auth_date'))
+  return authDate > 0 && Date.now() / 1000 - authDate < 23 * 3600
+}
+
 /** Mijoz Bot API'ning shu versiyasini biladimi (eski mijozda metod chaqirish ogohlantirish beradi). */
 function supports(version) {
   try {

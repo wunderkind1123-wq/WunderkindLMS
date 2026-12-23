@@ -164,6 +164,8 @@ export function BoardingScreen({ profile, meta, session, onSession, onBack }) {
 
   return (
     <Screen>
+      {/* Bu yerda yozish maydoni yo'q — ilova belgilar saqlanmasdan yangilanib ketmasin (lib/appUpdate.js). */}
+      {Object.keys(draft).length > 0 && <span data-unsaved hidden />}
       <Hero title={info.title} subtitle={`${profile.accessRoleName || 'Komendant'} · ${fullDate(date)}`} right={back}>
         {sessions.length > 1 && (
           <div className="mb-4">

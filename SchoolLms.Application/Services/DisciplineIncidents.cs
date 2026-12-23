@@ -227,6 +227,77 @@ public static class DisciplineIncidents
         return result;
     }
 
+    // ----- No double entries (client, 2026-12-22) -----
+
+    /// <summary>
+    /// The lesson an entry belongs to, or null when the request does not name one. The date is the lesson's:
+    /// the lesson screen records behaviour for today's lessons only, at whatever hour it is typed in.
+    /// </summary>
+    public static string? LessonKey(string? ownerId, string? subjectId, int? period, DateOnly date) =>
+        string.IsNullOrWhiteSpace(ownerId) || string.IsNullOrWhiteSpace(subjectId) || period is not > 0
+        || ownerId.Length > 64 || subjectId.Length > 64
+            ? null
+            : $"{ownerId}|{subjectId}|{date:yyyy-MM-dd}|{period}";
+
+    /// <summary>
+    /// The key of an entry from an app opened before the lesson rule: it sends no lesson number, so the
+    /// teacher's whole day in the class and subject counts as one lesson (number 0) until the app is reopened.
+    /// </summary>
+    public static string OldAppKey(string? ownerId, string? subjectId, DateOnly date, string userId)
+    {
+        static string Part(string? id) => string.IsNullOrWhiteSpace(id) || id.Length > 60 ? "-" : id;
+        return $"{Part(ownerId)}|{Part(subjectId)}|{date:yyyy-MM-dd}|0|{Part(userId)}"; // fits the column (200)
+    }
+
+    /// <summary>Did this teacher already give the pupil the reason in the subject today (entries of any app version)?</summary>
+    public static async Task<bool> GivenTodayAsync(
+        IAppDbContext db, string reasonId, string? subjectId, string studentId, string userId, CancellationToken ct = default)
+    {
+        var today = TodayIso;
+        var subject = string.IsNullOrWhiteSpace(subjectId) ? null : subjectId;
+        return await db.DisciplinePoints.AsNoTracking().AnyAsync(p => p.StudentId == studentId && p.ReasonId == reasonId
+            && p.SubjectId == subject && p.CreatedByUserId == userId && p.CreatedAt.StartsWith(today), ct);
+    }
+
+    /// <summary>The refusal an old app shows: the entry exists, and a second lesson needs the new version.</summary>
+    public static string OldAppMessage(DisciplineReason reason) =>
+        $"Bugun shu fandan «{reason.Name}» sababi bilan bu o'quvchiga ball qo'ygansiz. Boshqa dars uchun bo'lsa, ilovani yopib, qayta oching.";
+
+    /// <summary>The refusal when the reason was already given to the pupil in this lesson.</summary>
+    public static string LessonTakenMessage(DisciplineReason reason) =>
+        $"Bu darsda «{reason.Name}» sababi bilan bu o'quvchiga ball qo'yilgan.";
+
+    /// <summary>The form's number as stored: null when missing or not one of ours (too long).</summary>
+    public static string? CleanRequestKey(string? key) =>
+        string.IsNullOrWhiteSpace(key) || key.Trim().Length > 64 ? null : key.Trim();
+
+    /// <summary>What this user already saved with this request number and reason (a retry finds its own entries).</summary>
+    public static async Task<List<DisciplinePoint>> SavedByRequestAsync(
+        IAppDbContext db, string? requestKey, string reasonId, string userId, CancellationToken ct = default) =>
+        requestKey is null || userId.Length == 0
+            ? []
+            : await db.DisciplinePoints.AsNoTracking()
+                .Where(p => p.RequestKey == requestKey && p.ReasonId == reasonId && p.CreatedByUserId == userId)
+                .ToListAsync(ct);
+
+    /// <summary>How long after an entry the office is asked before giving the very same points again.</summary>
+    public const int RepeatMinutes = 2;
+
+    /// <summary>Did anyone give one of these pupils the same reason (and subject) in the last <see cref="RepeatMinutes"/>?</summary>
+    public static async Task<bool> GivenJustNowAsync(
+        IAppDbContext db, string reasonId, string? subjectId, IReadOnlyCollection<string> studentIds, CancellationToken ct = default)
+    {
+        // CreatedAt is ISO in school time, so it compares as text.
+        var since = AppClock.Now.AddMinutes(-RepeatMinutes).ToString("yyyy-MM-ddTHH:mm:ss");
+        var subject = string.IsNullOrWhiteSpace(subjectId) ? null : subjectId;
+        return await db.DisciplinePoints.AsNoTracking().AnyAsync(p => p.ReasonId == reasonId && p.SubjectId == subject
+            && p.SourceKey == null && studentIds.Contains(p.StudentId) && string.Compare(p.CreatedAt, since) >= 0, ct);
+    }
+
+    /// <summary>A unique index refused the save: the same entry was written a moment earlier.</summary>
+    public static bool IsDuplicate(DbUpdateException ex) =>
+        ex.InnerException is System.Data.Common.DbException { SqlState: "23505" };
+
     /// <summary>A teacher takes back only their own entry, and only on the day it was made.</summary>
     public static bool TeacherMayDelete(DisciplinePoint point, string userId) =>
         !string.IsNullOrEmpty(userId) && point.CreatedByUserId == userId

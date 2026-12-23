@@ -104,7 +104,8 @@ public sealed class TeacherDisciplineController(
     /// <summary>One pupil: score, today's points and the recent history (manual and attendance).</summary>
     [HttpGet("points")]
     public async Task<ActionResult<TeacherStudentDisciplineDto>> Points(
-        [FromQuery] string studentId, CancellationToken ct)
+        [FromQuery] string studentId, [FromQuery] string? ownerId, [FromQuery] string? subjectId, [FromQuery] int? period,
+        CancellationToken ct)
     {
         var t = await MeAsync(ct);
         if (t is null) return NotFound(new { message = "O'qituvchi topilmadi" });
@@ -141,17 +142,26 @@ public sealed class TeacherDisciplineController(
                         d.Id, r.Name, r.Points, AttendanceDisciplineDays.Note(d.Lessons), d.Date, "", "attendance", false));
         }
 
+        // The reasons already given in the open lesson — the sheet greys them out.
+        var lessonKey = DisciplineIncidents.LessonKey(ownerId, subjectId, period, AppClock.Today);
+        List<string> lessonTaken = lessonKey is null ? [] : await db.DisciplinePoints.AsNoTracking()
+            .Where(p => p.StudentId == student.Id && p.LessonKey == lessonKey)
+            .Select(p => p.ReasonId).ToListAsync(ct);
+
         return new TeacherStudentDisciplineDto(
             student.Id, student.FullName, DisciplineIncidents.BaseScore + plus - minus, plus, minus, today,
             [.. items.OrderByDescending(i => i.CreatedAt, StringComparer.Ordinal).Take(RecentItems)],
             await DisciplineIncidents.TakenReasonIdsAsync(db, student.Id,
-                await db.DisciplineReasons.AsNoTracking().Where(r => r.IsActive && r.Period != DisciplinePeriod.None).ToListAsync(ct), ct));
+                await db.DisciplineReasons.AsNoTracking().Where(r => r.IsActive && r.Period != DisciplinePeriod.None).ToListAsync(ct), ct),
+            lessonTaken);
     }
 
     /// <summary>
     /// Records an incident for one of the teacher's pupils, saved at once (independent of the lesson's
     /// "Saqlash"). Only an active behaviour reason — attendance reasons are the nurse's roll-call. The
     /// parent gets a Telegram message when the reason has NotifyParent, as for the office.
+    /// One reason once per pupil in a lesson (409); a retry of a save whose answer was lost gets the saved
+    /// entry back (<c>alreadySaved</c>) — no second entry, no second message.
     /// </summary>
     [ActiveStudent]
     [HttpPost("points")]
@@ -172,8 +182,25 @@ public sealed class TeacherDisciplineController(
         if (!Owns(reason))
             return StatusCode(StatusCodes.Status403Forbidden,
                 new { message = DisciplineOwners.NotOwnerMessage });
+
+        // Before the period and lesson checks: a retry must hear "saved", not "already given".
+        var requestKey = DisciplineIncidents.CleanRequestKey(req.RequestKey);
+        if (await SavedAsync(requestKey, student.Id, reason.Id, ct) is { } saved) return saved;
         if ((await DisciplineIncidents.PeriodTakenAsync(db, reason, [student.Id], AppClock.Today, ct: ct)).Count > 0)
             return Conflict(new { message = DisciplineIncidents.PeriodTakenMessage(reason) });
+        var lessonKey = DisciplineIncidents.LessonKey(req.OwnerId, req.SubjectId, req.Period, AppClock.Today);
+        if (lessonKey is not null && await db.DisciplinePoints.AsNoTracking()
+                .AnyAsync(p => p.StudentId == student.Id && p.ReasonId == reason.Id && p.LessonKey == lessonKey, ct))
+            return Conflict(new { message = DisciplineIncidents.LessonTakenMessage(reason) });
+        // An app opened before the lesson rule names no lesson — protected by the day until it is reopened.
+        var oldApp = lessonKey is null;
+        if (oldApp)
+        {
+            var subjectId = (await DisciplineIncidents.SubjectAsync(db, req.SubjectId, ct)).Id;
+            if (await DisciplineIncidents.GivenTodayAsync(db, reason.Id, subjectId, student.Id, Uid, ct))
+                return Conflict(new { message = DisciplineIncidents.OldAppMessage(reason) });
+            lessonKey = DisciplineIncidents.OldAppKey(req.OwnerId, req.SubjectId, AppClock.Today, Uid);
+        }
 
         var point = new DisciplinePoint
         {
@@ -185,6 +212,8 @@ public sealed class TeacherDisciplineController(
             CreatedAt = AppClock.Now.ToString("o"),
             CreatedBy = t.FullName,
             CreatedByUserId = Uid,
+            LessonKey = lessonKey,
+            RequestKey = requestKey,
         };
         // Dars fani — dars ekranidan keladi; noma'lum id jim tashlanadi (yozuv "umumiy" bo'lib qoladi).
         (point.SubjectId, point.SubjectName) = await DisciplineIncidents.SubjectAsync(db, req.SubjectId, ct);
@@ -199,16 +228,43 @@ public sealed class TeacherDisciplineController(
                 .Select(m => m.SourceClassId).FirstOrDefaultAsync(ct);
         }
         db.DisciplinePoints.Add(point);
-        await db.SaveChangesAsync(ct);
-        await DailyAttendanceService.AfterPenaltyChangeAsync(db, student.Id, point.CreatedAt, [point.ReasonName], ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (DisciplineIncidents.IsDuplicate(ex))
+        {
+            // Two taps at once: the other request won.
+            db.ChangeTracker.Clear();
+            return await SavedAsync(requestKey, student.Id, reason.Id, ct)
+                ?? (ActionResult<TeacherDisciplinePointDto>)Conflict(new
+                {
+                    message = oldApp ? DisciplineIncidents.OldAppMessage(reason) : DisciplineIncidents.LessonTakenMessage(reason),
+                });
+        }
+
+        // From here the entry exists, and a retry will not repeat these steps — so a phone that lost the
+        // connection must not cancel them.
+        await DailyAttendanceService.AfterPenaltyChangeAsync(
+            db, student.Id, point.CreatedAt, [point.ReasonName], CancellationToken.None);
 
         // The message AFTER the write: a failed send never loses the entry.
-        var notified = await Notifier.NotifyAsync(student, reason, point, ct);
+        var notified = await Notifier.NotifyAsync(student, reason, point, CancellationToken.None);
 
         return new TeacherDisciplinePointDto(
             point.Id, point.ReasonName, point.Points, point.Note, point.CreatedAt, point.CreatedBy, "manual",
             true, notified, point.SubjectName);
     }
+
+    /// <summary>The entry this request number already saved for the pupil, or null.</summary>
+    private async Task<TeacherDisciplinePointDto?> SavedAsync(
+        string? requestKey, string studentId, string reasonId, CancellationToken ct) =>
+        (await DisciplineIncidents.SavedByRequestAsync(db, requestKey, reasonId, Uid, ct))
+            .FirstOrDefault(p => p.StudentId == studentId) is { } p
+            ? new TeacherDisciplinePointDto(
+                p.Id, p.ReasonName, p.Points, p.Note, p.CreatedAt, p.CreatedBy, "manual",
+                DisciplineIncidents.TeacherMayDelete(p, Uid), 0, p.SubjectName, AlreadySaved: true)
+            : null;
 
     /// <summary>Takes back the teacher's OWN entry, on the day it was made; anything else is 403.</summary>
     [HttpDelete("points/{id}")]
