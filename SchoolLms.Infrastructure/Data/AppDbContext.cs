@@ -219,6 +219,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<OwnerStudyDays> OwnerStudyDays => Set<OwnerStudyDays>();
     // Teacher certificates and named allowances paid with the salary (teacher-allowances.md, 2026-10-15).
     public DbSet<TeacherAllowance> TeacherAllowances => Set<TeacherAllowance>();
+    // Rahbariyat kuzatuvi — o'qituvchiga ko'rinmaydi (teacher-observations.md, 2026-12-24).
+    public DbSet<TeacherObservation> TeacherObservations => Set<TeacherObservation>();
     // Thank-you / warning messages after a test (exam-awards.md, 2026-10-15).
     public DbSet<ExamAwardNotice> ExamAwardNotices => Set<ExamAwardNotice>();
     // Attendance red list: follow-up cases with parents (attendance-red-list.md, 2026-10-15).
@@ -582,6 +584,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         LeaderboardModel.Apply(b);
         InterimTestModel.Apply(b);
         TeacherAllowancesModel.Apply(b);
+        TeacherObservationsModel.Apply(b);
         ExamAwardsModel.Apply(b);
         // Ish reja, ichki monitoring, yo'nalish blok fanlari (curriculum-monitoring.md, 2026-11-06).
         CurriculumMonitoringModel.Apply(b);

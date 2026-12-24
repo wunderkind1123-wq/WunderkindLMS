@@ -91,7 +91,7 @@ public static class AuditCatalog
             "SeasonalMark", "Exam", "ExamType", "ExamParticipant", "ExamResult", "QuestionBank", "Question",
             AuditService.EntityDisciplinePoint,
         ],
-        [Staff] = [AuditService.EntityTeacher, AuditService.EntityStaff, AuditService.EntityAccessRole, AuditService.EntityRoleAssignment],
+        [Staff] = [AuditService.EntityTeacher, AuditService.EntityTeacherObservation, AuditService.EntityStaff, AuditService.EntityAccessRole, AuditService.EntityRoleAssignment],
         [Settings] =
         [
             "AcademicYear", "TelegramBot", "AutoMessageRule", "CertificateType", "LeadStage",
@@ -167,6 +167,13 @@ public static class AuditCatalog
         var predicate = known.Select(InSection).Aggregate(Or);
         return q.Where(predicate);
     }
+
+    /// <summary>
+    /// Drops management observations about teachers (teacher-observations.md): the audit log is open to
+    /// every staff account, the observations only to admins and the <c>teacherObservations</c> right.
+    /// </summary>
+    public static IQueryable<AuditLog> WithoutObservationRows(IQueryable<AuditLog> q) =>
+        q.Where(a => a.EntityType != AuditService.EntityTeacherObservation);
 
     /// <summary>Drops finance and salary rows (the misfiled archive rows stay — they are not money).</summary>
     public static IQueryable<AuditLog> WithoutMoneyRows(IQueryable<AuditLog> q) =>

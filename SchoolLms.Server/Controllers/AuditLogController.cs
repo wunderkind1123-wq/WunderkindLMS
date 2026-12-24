@@ -44,7 +44,7 @@ public class AuditLogController(AppDbContext db) : ControllerBase
         var money = User.CanSeeMoney();
         var filtered = AuditAccess.Apply(db.AuditLogs.AsNoTracking(),
             new AuditFilter(StudentId: studentId, TeacherId: teacherId, Action: action, From: from, To: to,
-                ActorId: actorId, Section: section, Kind: kind, Q: q), money);
+                ActorId: actorId, Section: section, Kind: kind, Q: q), money, User.CanSeeTeacherObservations());
         var take = Math.Clamp(limit is > 0 ? limit.Value : DefaultPageSize, 1, MaxPageSize);
 
         var total = await filtered.CountAsync(ct);
@@ -68,7 +68,7 @@ public class AuditLogController(AppDbContext db) : ControllerBase
     [HttpGet("actors")]
     public async Task<ActionResult<IEnumerable<AuditActorDto>>> Actors(CancellationToken ct = default)
     {
-        var q = AuditAccess.Apply(db.AuditLogs.AsNoTracking(), new AuditFilter(), User.CanSeeMoney());
+        var q = AuditAccess.Apply(db.AuditLogs.AsNoTracking(), new AuditFilter(), User.CanSeeMoney(), User.CanSeeTeacherObservations());
         var groups = await q
             .GroupBy(a => a.ActorId)
             .Select(g => new { g.Key, Name = g.Max(a => a.ActorName), Count = g.Count() })
@@ -102,7 +102,7 @@ public class AuditLogController(AppDbContext db) : ControllerBase
         var money = User.CanSeeMoney();
         var filtered = AuditAccess.Apply(db.AuditLogs.AsNoTracking(),
             new AuditFilter(StudentId: studentId, TeacherId: teacherId, Action: action, From: from, To: to,
-                ActorId: actorId, Section: section, Kind: kind, Q: q), money);
+                ActorId: actorId, Section: section, Kind: kind, Q: q), money, User.CanSeeTeacherObservations());
         var total = await filtered.CountAsync(ct);
         var rows = await AuditAccess.Newest(filtered).Take(MaxExportRows).ToListAsync(ct);
         var (students, teachers) = await NamesAsync(rows, ct);

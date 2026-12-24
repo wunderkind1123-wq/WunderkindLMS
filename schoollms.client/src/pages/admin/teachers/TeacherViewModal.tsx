@@ -12,6 +12,8 @@ import { formatDate, cn } from '@/lib/utils'
 import { useAuth } from '@/context/auth-context'
 import { hasSection } from '@/lib/access'
 import { TeacherPayTab } from './TeacherPayTab'
+import { TeacherObservationsTab } from '../teacher-observations/TeacherObservationsTab'
+import { OBSERVATION_KEY, canWriteObservations } from '../teacher-observations/shared'
 
 interface Props {
   teacher: Teacher | null
@@ -19,8 +21,11 @@ interface Props {
   onClose: () => void
 }
 
-/** `sertifikatlar` — documents this teacher ISSUED to pupils; `oz` / `ustama` — the teacher's own, paid with the salary. */
-type Tab = 'umumiy' | 'oz' | 'ustama' | 'sertifikatlar'
+/**
+ * `sertifikatlar` — documents this teacher ISSUED to pupils; `oz` / `ustama` — the teacher's own, paid with the salary;
+ * `kuzatuv` — management observations (teacher-observations.md), only with the `teacherObservations` right.
+ */
+type Tab = 'umumiy' | 'oz' | 'ustama' | 'sertifikatlar' | 'kuzatuv'
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -49,6 +54,8 @@ export function TeacherViewModal({ teacher, subjects, onClose }: Props) {
   const { user } = useAuth()
   const canSeePay = hasSection(user, 'finance')
   const canEditPay = !!user && (!user.permissions || user.permissions.includes('finance'))
+  // Rahbariyat kuzatuvi: faqat ruxsati borlarga (mijoz, 2026-12-24 — «o'qituvchida ko'rinmasin»).
+  const canSeeObservations = hasSection(user, OBSERVATION_KEY)
   const [credentials, setCredentials] = useState<Credentials | null>(null)
   const [tab, setTab] = useState<Tab>('umumiy')
   const [certs, setCerts] = useState<Certificate[]>([])
@@ -129,6 +136,7 @@ export function TeacherViewModal({ teacher, subjects, onClose }: Props) {
                     ] as const)
                   : []),
                 ['sertifikatlar', 'Bergan sertifikatlar'],
+                ...(canSeeObservations ? ([['kuzatuv', 'Kuzatuv']] as const) : []),
               ] as const
             ).map(([key, label]) => (
               <button
@@ -149,7 +157,11 @@ export function TeacherViewModal({ teacher, subjects, onClose }: Props) {
             <TeacherPayTab teacherId={teacher.id} source={tab === 'oz' ? 'certificate' : 'ustama'} canEdit={canEditPay} />
           ) : null}
 
-          {tab === 'oz' || tab === 'ustama' ? null : tab === 'umumiy' ? (
+          {tab === 'kuzatuv' && canSeeObservations ? (
+            <TeacherObservationsTab teacher={teacher} canWrite={canWriteObservations(user)} />
+          ) : null}
+
+          {tab === 'oz' || tab === 'ustama' || tab === 'kuzatuv' ? null : tab === 'umumiy' ? (
             <div>
               <Row label="F.I.SH" value={teacher.fullName} />
               <Row label="Jinsi" value={genderLabels[teacher.gender]} />

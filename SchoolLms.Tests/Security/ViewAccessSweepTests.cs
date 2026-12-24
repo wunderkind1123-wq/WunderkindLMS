@@ -34,6 +34,8 @@ public class ViewAccessSweepTests(ApiFixture fixture)
         "lessonAnalysis", "hrTasks", "polls", "kpi", "recruitment", "audit", "chatbot", "curriculum", "monitoring",
         // Olimpiada (docs/modules/olympiad.md, 2026-11-16).
         "olympiad", "olympiadCheckin",
+        // Rahbariyat kuzatuvi (docs/modules/teacher-observations.md, 2026-12-24).
+        "teacherObservations",
     ];
 
     /// <summary>

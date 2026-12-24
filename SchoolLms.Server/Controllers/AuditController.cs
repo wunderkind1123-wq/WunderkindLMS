@@ -41,7 +41,7 @@ public class AuditController(AppDbContext db) : ControllerBase
         var filter = new AuditFilter(entityType, entityId, studentId, teacherId, action, from, to, actorId, section, kind, q);
         var take = Math.Clamp(limit is > 0 ? limit.Value : DefaultLimit, 1, MaxLimit);
 
-        var rows = await AuditAccess.Newest(AuditAccess.Apply(db.AuditLogs.AsNoTracking(), filter, money))
+        var rows = await AuditAccess.Newest(AuditAccess.Apply(db.AuditLogs.AsNoTracking(), filter, money, User.CanSeeTeacherObservations()))
             .Take(take)
             .ToListAsync();
         return rows.Select(a => AuditAccess.ToLogDto(a, money)).ToList();

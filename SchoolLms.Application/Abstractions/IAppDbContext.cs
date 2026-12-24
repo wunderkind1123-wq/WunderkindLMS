@@ -301,6 +301,8 @@ public interface IAppDbContext
     DbSet<AutoMessageRun> AutoMessageRuns { get; }
     /// <summary>Teacher certificates and named allowances paid with the salary (2026-10-15).</summary>
     DbSet<TeacherAllowance> TeacherAllowances { get; }
+    /// <summary>Management observations about teachers — never shown to teachers (2026-12-24).</summary>
+    DbSet<TeacherObservation> TeacherObservations { get; }
     /// <summary>Thank-you / warning messages sent after a test, once per exam, pupil and kind (2026-10-15).</summary>
     DbSet<ExamAwardNotice> ExamAwardNotices { get; }
     /// <summary>Attendance red list: follow-up cases, their actions and the criteria row (2026-10-15).</summary>

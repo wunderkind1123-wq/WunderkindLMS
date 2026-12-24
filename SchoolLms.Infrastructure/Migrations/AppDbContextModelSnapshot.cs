@@ -12997,6 +12997,85 @@ namespace SchoolLms.Infrastructure.Migrations
                     b.ToTable("teacher_attendances", (string)null);
                 });
 
+            modelBuilder.Entity("SchoolLms.Domain.TeacherObservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("created_by_name");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly>("ObservedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("observed_on");
+
+                    b.Property<string>("ObservedTime")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)")
+                        .HasColumnName("observed_time");
+
+                    b.Property<string>("PhotoPath")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("photo_path");
+
+                    b.Property<string>("Place")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("place");
+
+                    b.Property<string>("TeacherId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_teacher_observations");
+
+                    b.HasIndex("ObservedOn")
+                        .HasDatabaseName("ix_teacher_observations_day");
+
+                    b.HasIndex("TeacherId", "ObservedOn")
+                        .HasDatabaseName("ix_teacher_observations_teacher_day");
+
+                    b.ToTable("teacher_observations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_teacher_observations_other_note", "category <> 'other' or coalesce(btrim(note), '') <> ''");
+
+                            t.HasCheckConstraint("ck_teacher_observations_time", "observed_time is null or observed_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'");
+                        });
+                });
+
             modelBuilder.Entity("SchoolLms.Domain.TeacherUnavailability", b =>
                 {
                     b.Property<Guid>("Id")
@@ -15895,6 +15974,16 @@ namespace SchoolLms.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_teacher_allowances_teachers_teacher_id");
+                });
+
+            modelBuilder.Entity("SchoolLms.Domain.TeacherObservation", b =>
+                {
+                    b.HasOne("SchoolLms.Domain.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_teacher_observations_teachers_teacher_id");
                 });
 
             modelBuilder.Entity("SchoolLms.Domain.TeachingLoad", b =>

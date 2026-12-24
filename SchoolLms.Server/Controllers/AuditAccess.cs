@@ -40,10 +40,21 @@ public static class AuditAccess
     public static bool CanSeeMoney(this ClaimsPrincipal user) =>
         FinanceMatrix.IsAllowed(FinanceAction.ViewBillingReports, user) || user.IsInRole(Roles.FinanceViewer);
 
-    /// <summary>Filters plus the money rule (no finance/salary rows without the right).</summary>
-    public static IQueryable<AuditLog> Apply(IQueryable<AuditLog> q, AuditFilter f, bool canSeeMoney)
+    /// <summary>
+    /// The right to see management observations about teachers (teacher-observations.md):
+    /// admin, superadmin and a staff account with <c>teacherObservations</c> (full or view).
+    /// </summary>
+    public static bool CanSeeTeacherObservations(this ClaimsPrincipal user) => TeacherObservationGate.CanRead(user);
+
+    /// <summary>
+    /// Filters plus the money rule (no finance/salary rows without the right) and the observation
+    /// rule: rows of management observations come back only when <paramref name="canSeeObservations"/>
+    /// — the default is hidden, so a new caller never leaks them by forgetting.
+    /// </summary>
+    public static IQueryable<AuditLog> Apply(IQueryable<AuditLog> q, AuditFilter f, bool canSeeMoney, bool canSeeObservations = false)
     {
         if (!canSeeMoney) q = AuditCatalog.WithoutMoneyRows(q);
+        if (!canSeeObservations) q = AuditCatalog.WithoutObservationRows(q);
 
         if (!string.IsNullOrEmpty(f.EntityType)) q = q.Where(a => a.EntityType == f.EntityType);
         if (!string.IsNullOrEmpty(f.EntityId)) q = q.Where(a => a.EntityId == f.EntityId);

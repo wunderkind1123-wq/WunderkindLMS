@@ -79,6 +79,7 @@ import { AttendancePage } from '@/pages/admin/attendance/AttendancePage'
 import { LocationPage } from '@/pages/admin/locations/LocationPage'
 import { GpsPage } from '@/pages/admin/gps/GpsPage'
 import { CamerasPage } from '@/pages/admin/cameras/CamerasPage'
+import { TeacherObservationsPage } from '@/pages/admin/teacher-observations/TeacherObservationsPage'
 import { ParentsPage } from '@/pages/admin/parents/ParentsPage'
 import { TeacherAppPage } from '@/pages/admin/parents/TeacherAppPage'
 import { CanteenPage } from '@/pages/admin/canteen/CanteenPage'
@@ -383,6 +384,7 @@ export default function App() {
           {/* Boshqaruv */}
           <Route path="boshqaruv/gps" element={<RequirePerm perm="gps"><GpsPage /></RequirePerm>} />
           <Route path="boshqaruv/cameras" element={<RequirePerm perm="cameras"><CamerasPage /></RequirePerm>} />
+          <Route path="boshqaruv/kuzatuv" element={<RequirePerm perm="teacherObservations"><TeacherObservationsPage /></RequirePerm>} />
           {/* Xodimlar — o'qituvchilar + boshqa xodimlar bitta ro'yxatda; sahifa ruxsati yo'q qismini yashiradi. */}
           <Route path="boshqaruv/staff" element={<RequirePerm perm={['staff', 'teachers']}><EmployeesPage /></RequirePerm>} />
           <Route path="boshqaruv/feedback" element={<RequirePerm perm="feedback"><FeedbackPage /></RequirePerm>} />

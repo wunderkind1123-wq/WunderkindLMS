@@ -129,6 +129,8 @@ export const adminPermissions: { key: string; label: string }[] = [
   { key: 'kpi', label: 'Xodimlar KPI' },
   { key: 'gps', label: 'GPS (avtobus)' },
   { key: 'cameras', label: 'Kameralar' },
+  // Rahbariyat kuzatuvi (teacher-observations.md, 2026-12-24): o'qituvchi haqidagi kuzatuv yozuvlari — o'qituvchiga ko'rinmaydi.
+  { key: 'teacherObservations', label: 'Rahbariyat kuzatuvi' },
   { key: 'discipline', label: 'Intizomiy ball' },
   { key: 'lessonAnalysis', label: 'Dars tahlili' },
   { key: 'hrTasks', label: 'HR topshiriqlari' },
@@ -154,7 +156,7 @@ export const adminPermissionGroups: { label: string; keys: string[] }[] = [
   { label: 'Davomat', keys: ['attendance', 'attendanceMark', 'attendanceCases', 'attendanceEvening', 'attendanceDorm'] },
   { label: 'Baholash', keys: ['exams', 'seasonalMarks', 'gradesReport', 'teacherReports', 'dailyReport', 'studentReports', 'reportsCopy', 'discipline'] },
   { label: 'Aloqa va ilova', keys: ['messages', 'app', 'feedback', 'polls'] },
-  { label: 'Boshqaruv', keys: ['staff', 'gps', 'cameras', 'lessonAnalysis', 'kpi', 'audit'] },
+  { label: 'Boshqaruv', keys: ['staff', 'gps', 'cameras', 'teacherObservations', 'lessonAnalysis', 'kpi', 'audit'] },
   { label: 'HR', keys: ['hrTasks', 'recruitment'] },
   { label: 'Sozlamalar', keys: ['settings', 'academicYear'] },
 ]

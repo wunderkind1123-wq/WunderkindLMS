@@ -118,6 +118,11 @@ public class AuditService(IAppDbContext db, IHttpContextAccessor http)
     public const string EntitySchoolClass = "SchoolClass";
     /// <summary>The teacher's card (not the salary): create, field changes, archive, restore, password.</summary>
     public const string EntityTeacher = "Teacher";
+    /// <summary>
+    /// Rahbariyat kuzatuvi (teacher-observations.md). Hidden from every audit reader without the
+    /// <c>teacherObservations</c> right (<c>AuditCatalog.WithoutObservationRows</c>): any staff reads the log.
+    /// </summary>
+    public const string EntityTeacherObservation = "TeacherObservation";
     /// <summary>A non-teacher employee's card (not the salary).</summary>
     public const string EntityStaff = "Staff";
     /// <summary>A guardian and their links to pupils.</summary>

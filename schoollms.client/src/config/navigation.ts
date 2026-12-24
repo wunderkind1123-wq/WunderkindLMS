@@ -362,6 +362,9 @@ export const navByRole: Record<Role, NavItem[]> = {
         { label: 'AI ulanishlar', to: '/admin/boshqaruv/ai', roles: ['superadmin'], group: 'TASHKILOT' },
         { label: 'Avtobus-gps', to: '/admin/boshqaruv/gps', perm: 'gps', group: 'KUZATUV' },
         { label: 'Kameralar', to: '/admin/boshqaruv/cameras', perm: 'cameras', group: 'KUZATUV' },
+        // Rahbariyat kuzatuvi (mijoz, 2026-12-24): kamerani o'z qurilmasida ko'rib, natijani o'qituvchiga yozadi.
+        // Own key `teacherObservations` with a GATED read — the page is never open to every staff member.
+        { label: 'Rahbariyat kuzatuvi', to: '/admin/boshqaruv/kuzatuv', perm: 'teacherObservations', group: 'KUZATUV' },
         // Kim, qachon, nimani o'zgartirdi — butun maktab bo'yicha (client, 2026-10-15; audit-log.md).
         // Own key `audit`: the whole history is not a page every staff member may read.
         { label: "O'zgarishlar tarixi", to: '/admin/audit', perm: 'audit', group: 'KUZATUV' },
