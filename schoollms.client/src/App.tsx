@@ -89,6 +89,7 @@ import { CashDayPage } from '@/pages/admin/finance/CashDayPage'
 import { FinancialReportsPage } from '@/pages/admin/finance/FinancialReportsPage'
 import { DebtorStatusesPage } from '@/pages/admin/finance/DebtorStatusesPage'
 import { LeadFunnelPage } from '@/pages/admin/leads-funnel/LeadFunnelPage'
+import { NextYearPage } from '@/pages/admin/leads-next-year/NextYearPage'
 import { SurveysPage } from '@/pages/admin/marketing/SurveysPage'
 import { SubmissionsPage } from '@/pages/admin/marketing/SubmissionsPage'
 import { NewsPage } from '@/pages/admin/marketing/NewsPage'
@@ -215,6 +216,7 @@ export default function App() {
           <Route index element={<AdminHome />} />
           <Route path="leads" element={<RequirePerm perm="leads"><LeadsPage /></RequirePerm>} />
           <Route path="leads/funnel" element={<RequirePerm perm="leads"><LeadFunnelPage /></RequirePerm>} />
+          <Route path="leads/kelgusi-yil" element={<RequirePerm perm="leads"><NextYearPage /></RequirePerm>} />
           {/* Olimpiada (docs/modules/olympiad.md). Statik yo'llar `:id` dan ustun (React Router reytingi).
               «Kirish» — `olympiadCheckin` YOKI to'liq `olympiad`. */}
           <Route path="olimpiada" element={lazyPage(<RequirePerm perm="olympiad"><OlympiadEventsPage /></RequirePerm>)} />

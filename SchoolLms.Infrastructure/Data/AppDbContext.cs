@@ -192,6 +192,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<NewsTelegramRecipient> NewsTelegramRecipients => Set<NewsTelegramRecipient>();
     /// <summary>Lid → o'quvchi statistikasi (lid o'zi o'chiriladi, son qoladi).</summary>
     public DbSet<LeadConversion> LeadConversions => Set<LeadConversion>();
+    public DbSet<FirstGradePlan> FirstGradePlans => Set<FirstGradePlan>();
     public DbSet<NotificationState> NotificationStates => Set<NotificationState>();
     public DbSet<BoardingAttendance> BoardingAttendance => Set<BoardingAttendance>();
     // Kechki dars va yotoqxona ro'yxatlari — qo'lda, sanali (2026-10-11).
@@ -578,6 +579,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         // FinanceParityModel izohidagi qoida).
         SalesMarketingModel.Apply(b);
         LeadEnrolModel.Apply(b);
+        NextYearIntakeModel.Apply(b);
         NotificationStateModel.Apply(b);
         BoardingAttendanceModel.Apply(b);
         AutoMessagesModel.Apply(b);

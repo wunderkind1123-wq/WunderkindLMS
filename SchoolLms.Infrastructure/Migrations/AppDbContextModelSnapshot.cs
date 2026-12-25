@@ -5081,6 +5081,25 @@ namespace SchoolLms.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SchoolLms.Domain.FirstGradePlan", b =>
+                {
+                    b.Property<string>("Year")
+                        .HasColumnType("text")
+                        .HasColumnName("year");
+
+                    b.Property<int>("Seats")
+                        .HasColumnType("integer")
+                        .HasColumnName("seats");
+
+                    b.HasKey("Year")
+                        .HasName("pk_first_grade_plans");
+
+                    b.ToTable("first_grade_plans", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_first_grade_plans_seats", "seats between 0 and 1000");
+                        });
+                });
+
             modelBuilder.Entity("SchoolLms.Domain.Guardian", b =>
                 {
                     b.Property<string>("Id")
@@ -6601,6 +6620,10 @@ namespace SchoolLms.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("target_grade");
 
+                    b.Property<string>("TargetYear")
+                        .HasColumnType("text")
+                        .HasColumnName("target_year");
+
                     b.HasKey("Id")
                         .HasName("pk_leads");
 
@@ -6624,6 +6647,8 @@ namespace SchoolLms.Infrastructure.Migrations
                             t.HasCheckConstraint("ck_leads_source_student", "(source = 'archive') = (from_student_id is not null)");
 
                             t.HasCheckConstraint("ck_leads_source_survey", "(source = 'survey') = (survey_id is not null)");
+
+                            t.HasCheckConstraint("ck_leads_target_year", "target_year is null or target_year ~ '^[0-9]{4}-[0-9]{4}$'");
                         });
                 });
 

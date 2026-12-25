@@ -4,6 +4,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
 import { PhoneInput } from '@/components/ui/PhoneInput'
+import { getSchoolYears } from '@/api/services/nextYear'
 import { genderOptions, gradeOptions } from '@/config/constants'
 
 export type LeadFormValues = Omit<Lead, 'id' | 'stage'>
@@ -24,10 +25,19 @@ const empty: LeadFormValues = {
   parentPhone: '',
   targetGrade: 1,
   note: '',
+  targetYear: '',
 }
 
 export function LeadFormModal({ open, onClose, onSubmit, initial }: Props) {
   const [form, setForm] = useState<LeadFormValues>(empty)
+  const [years, setYears] = useState<string[]>([])
+
+  useEffect(() => {
+    if (!open) return
+    getSchoolYears()
+      .then((y) => setYears([y.current, y.next]))
+      .catch(() => setYears([]))
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -42,6 +52,7 @@ export function LeadFormModal({ open, onClose, onSubmit, initial }: Props) {
             parentPhone: initial.parentPhone,
             targetGrade: initial.targetGrade,
             note: initial.note ?? '',
+            targetYear: initial.targetYear ?? '',
           }
         : empty,
     )
@@ -121,6 +132,18 @@ export function LeadFormModal({ open, onClose, onSubmit, initial }: Props) {
             ))}
           </Select>
         </div>
+        <Select
+          label="O'quv yili"
+          value={form.targetYear ?? ''}
+          onChange={(e) => update('targetYear', e.target.value)}
+        >
+          <option value="">Belgilanmagan</option>
+          {[...new Set([...years, form.targetYear])].filter(Boolean).map((y) => (
+            <option key={y} value={y!}>
+              {y}
+            </option>
+          ))}
+        </Select>
         <Textarea
           label="Izoh"
           rows={3}

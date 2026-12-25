@@ -168,6 +168,8 @@ export interface Lead {
   note?: string
   /** Tegishli ustun (Stage) id'si */
   stage: string
+  /** Qaysi o'quv yiliga ("2027-2028"); bo'sh — belgilanmagan. */
+  targetYear?: string | null
 }
 
 /* ---------- O'quvchilar ---------- */

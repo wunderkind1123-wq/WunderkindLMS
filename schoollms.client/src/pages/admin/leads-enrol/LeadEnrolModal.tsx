@@ -4,6 +4,9 @@ import type { StudentPayload } from '@/api/services/students'
 import { enrolLead } from '@/api/services/leads'
 import { getClasses } from '@/api/services/classes'
 import { StudentFormModal } from '@/pages/admin/students/StudentFormModal'
+import { Modal } from '@/components/ui/Modal'
+import { Button } from '@/components/ui/Button'
+import { getSchoolYears } from '@/api/services/nextYear'
 import { Toast } from '@/components/ui/Toast'
 
 interface Props {
@@ -38,6 +41,26 @@ export function LeadEnrolModal({ lead, onClose, onEnrolled }: Props) {
   // xabar ko'rinib turadi — muzlatilgan `LeadsPage.tsx` ga tegilmaydi.
   const [toast, setToast] = useState<string | null>(null)
   const closeToast = useCallback(() => setToast(null), [])
+  /** Kelgusi yil lidi: sinflar hali ko'tarilmagan, shuning uchun avval so'raladi. */
+  const [yearCheck, setYearCheck] = useState<'checking' | 'warn' | 'ok'>('checking')
+
+  useEffect(() => {
+    const year = lead?.targetYear
+    if (!lead || !year) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- lid almashganda tekshiruv qaytadan boshlanadi (maqsadli)
+      setYearCheck('ok')
+      return
+    }
+    let active = true
+    setYearCheck('checking')
+    getSchoolYears()
+      .then((y) => active && setYearCheck(year > y.current ? 'warn' : 'ok'))
+      // Joriy yil noma'lum bo'lsa jim o'tkazmaymiz.
+      .catch(() => active && setYearCheck('warn'))
+    return () => {
+      active = false
+    }
+  }, [lead])
 
   useEffect(() => {
     if (!lead) return
@@ -87,8 +110,27 @@ export function LeadEnrolModal({ lead, onClose, onEnrolled }: Props) {
 
   return (
     <>
+      <Modal
+        open={!!lead && yearCheck === 'warn'}
+        onClose={onClose}
+        title="Bu lid kelgusi yil uchun"
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setYearCheck('ok')}>
+              Baribir hozir qo'shish
+            </Button>
+            <Button onClick={onClose}>Bekor qilish</Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          {lead?.fullName} {lead?.targetYear} o'quv yiliga yozilgan. Hozir qo'shilsa, bu yilgi sinfga tushadi va
+          lidlar ro'yxatidan o'chadi. Yangi o'quv yiliga o'tilgach qo'shgan ma'qul.
+        </p>
+      </Modal>
       <StudentFormModal
-        open={!!lead && prefill !== null}
+        open={!!lead && prefill !== null && yearCheck === 'ok'}
         onClose={onClose}
         onSubmit={submit}
         prefill={prefill}

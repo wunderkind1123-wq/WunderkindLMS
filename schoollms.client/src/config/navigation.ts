@@ -96,7 +96,8 @@ export const navByRole: Record<Role, NavItem[]> = {
       to: '/admin/leads',
       icon: Megaphone,
       children: [
-        { label: 'Lidlar', to: '/admin/leads', perm: 'leads', group: 'LIDLAR' },
+        { label: 'Lidlar', to: '/admin/leads', end: true, perm: 'leads', group: 'LIDLAR' },
+        { label: 'Kelgusi yil', to: '/admin/leads/kelgusi-yil', perm: 'leads', group: 'LIDLAR' },
         { label: 'Umumiy ko\'rinish', to: '/admin/chatbot', end: true, perm: 'chatbot', group: 'CHATBOT' },
         { label: 'Suhbatlar', to: '/admin/chatbot/inbox', perm: 'chatbot', group: 'CHATBOT' },
         { label: 'Leadlar', to: '/admin/chatbot/leads', perm: 'chatbot', group: 'CHATBOT' },

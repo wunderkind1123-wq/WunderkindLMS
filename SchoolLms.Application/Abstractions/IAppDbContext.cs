@@ -273,6 +273,7 @@ public interface IAppDbContext
     /// 2026-09-22), bu yerda esa faqat SON qoladi — shaxsiy ma'lumotsiz.
     /// </summary>
     DbSet<LeadConversion> LeadConversions { get; }
+    DbSet<FirstGradePlan> FirstGradePlans { get; }
     DbSet<NotificationState> NotificationStates { get; }
     DbSet<BoardingAttendance> BoardingAttendance { get; }
     /// <summary>Kechki dars va yotoqxona ro'yxatlari — qo'lda, sanali (2026-10-11).</summary>

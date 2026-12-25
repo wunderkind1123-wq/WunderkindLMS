@@ -21,6 +21,12 @@ export function LeadCardContent({ lead, dragging }: { lead: Lead; dragging?: boo
         </span>
       </div>
 
+      {lead.targetYear && (
+        <span className="mt-1 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">
+          {lead.targetYear}
+        </span>
+      )}
+
       <div className="mt-2 space-y-1 text-xs text-slate-500">
         <p className="flex items-center gap-1.5">
           <GraduationCap className="h-3.5 w-3.5" /> {genderLabels[lead.gender]}

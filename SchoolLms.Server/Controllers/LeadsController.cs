@@ -14,6 +14,9 @@ namespace SchoolLms.Server.Controllers;
 [Route("api/admin/leads")]
 public class LeadsController(AppDbContext db) : ControllerBase
 {
+    private const string BadYearMessage = "O'quv yili 2027-2028 ko'rinishida bo'lsin";
+    private static bool BadYear(string? year) => !string.IsNullOrEmpty(year) && !SchoolYears.IsValid(year);
+
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Lead>>> GetAll() =>
         await db.Leads.ToListAsync();
@@ -42,6 +45,7 @@ public class LeadsController(AppDbContext db) : ControllerBase
     [HttpPost]
     public async Task<ActionResult<Lead>> Create(LeadCreateRequest p)
     {
+        if (BadYear(p.TargetYear)) return BadRequest(new { message = BadYearMessage });
         var lead = new Lead
         {
             FullName = p.FullName,
@@ -52,6 +56,7 @@ public class LeadsController(AppDbContext db) : ControllerBase
             TargetGrade = p.TargetGrade,
             Note = p.Note,
             Stage = p.Stage,
+            TargetYear = string.IsNullOrEmpty(p.TargetYear) ? null : p.TargetYear,
         };
         db.Leads.Add(lead);
         await db.SaveChangesAsync();
@@ -61,6 +66,7 @@ public class LeadsController(AppDbContext db) : ControllerBase
     [HttpPut("{id}")]
     public async Task<IActionResult> Update(string id, LeadUpdateRequest p)
     {
+        if (BadYear(p.TargetYear)) return BadRequest(new { message = BadYearMessage });
         var lead = await db.Leads.FindAsync(id);
         if (lead is null) return NotFound();
         lead.FullName = p.FullName;
@@ -70,6 +76,7 @@ public class LeadsController(AppDbContext db) : ControllerBase
         lead.ParentPhone = p.ParentPhone;
         lead.TargetGrade = p.TargetGrade;
         lead.Note = p.Note;
+        if (p.TargetYear is not null) lead.TargetYear = p.TargetYear == "" ? null : p.TargetYear;
         await db.SaveChangesAsync();
         return NoContent();
     }

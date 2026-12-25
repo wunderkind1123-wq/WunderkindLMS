@@ -431,6 +431,9 @@ public class Lead
     /// No FK — a deleted pupil leaves the lead as an ordinary one.
     /// </summary>
     public string? FromStudentId { get; set; }
+
+    /// <summary>Qaysi o'quv yiliga ("2027-2028"). NULL — belgilanmagan. Qarang: <see cref="SchoolYears"/>.</summary>
+    public string? TargetYear { get; set; }
 }
 
 /// <summary>Lid bosqichi (kanban ustuni).</summary>

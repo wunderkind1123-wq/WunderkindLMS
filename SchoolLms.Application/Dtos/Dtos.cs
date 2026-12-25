@@ -298,10 +298,11 @@ public record SetHomeroomTeachersRequest(List<string>? TeacherIds);
 /* ---------- Leads ---------- */
 public record LeadCreateRequest(
     string FullName, string Gender, string BirthDate, string ParentFullName,
-    string ParentPhone, int TargetGrade, string? Note, string Stage);
+    string ParentPhone, int TargetGrade, string? Note, string Stage, string? TargetYear = null);
+/// <param name="TargetYear">null — o'zgarmaydi (eski ochiq oyna yuborgan so'rov yilni o'chirib yubormasin), "" — olib tashlanadi.</param>
 public record LeadUpdateRequest(
     string FullName, string Gender, string BirthDate, string ParentFullName,
-    string ParentPhone, int TargetGrade, string? Note);
+    string ParentPhone, int TargetGrade, string? Note, string? TargetYear = null);
 public record LeadStageRequest(string Stage);
 
 /* ---------- Lead stages ---------- */
