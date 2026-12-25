@@ -1515,6 +1515,8 @@ export interface StudentGuardian {
   passportUrl: string | null
   hasAccount: boolean
   telegramLinked: boolean
+  /** Vasiyning o'zi emas, farzandi orqali (kim kirgani noma'lum). */
+  telegramViaChild: boolean
   /** Shu vasiyga biriktirilgan farzandlar soni (uzishdan oldin ko'rinadi). */
   childrenCount: number
 }
@@ -1548,6 +1550,8 @@ export interface GuardianRow {
   login: string | null
   hasAccount: boolean
   telegramLinked: boolean
+  /** Vasiyning o'zi emas, farzandi orqali (kim kirgani noma'lum). */
+  telegramViaChild: boolean
   lastSeenAt: string | null
   childrenCount: number
   children: GuardianChildRow[]

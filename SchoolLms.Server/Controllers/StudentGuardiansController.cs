@@ -267,8 +267,6 @@ public sealed class StudentGuardiansController(AppDbContext db, AuditService aud
         if (pairs.Count == 0) return [];
 
         var guardianIds = pairs.Select(p => p.Guardian.Id).ToList();
-        var userIds = pairs.Where(p => p.Guardian.UserId is not null)
-            .Select(p => p.Guardian.UserId!).ToList();
 
         var childCounts = (await db.StudentGuardians.AsNoTracking()
                 .Where(l => guardianIds.Contains(l.GuardianId))
@@ -277,10 +275,7 @@ public sealed class StudentGuardiansController(AppDbContext db, AuditService aud
             .GroupBy(id => id, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
-        var linked = (await db.TelegramAccounts.AsNoTracking()
-                .Where(a => userIds.Contains(a.UserId))
-                .Select(a => a.UserId).ToListAsync(ct))
-            .ToHashSet(StringComparer.Ordinal);
+        var telegram = await GuardianTelegram.ForAsync(db, [.. pairs.Select(p => p.Guardian)], ct);
 
         return [.. pairs
             .OrderByDescending(p => p.Link.IsPrimary)
@@ -294,7 +289,7 @@ public sealed class StudentGuardiansController(AppDbContext db, AuditService aud
                 p.Link.IsPrimary,
                 p.Guardian.PassportUrl,
                 p.Guardian.UserId is not null,
-                p.Guardian.UserId is not null && linked.Contains(p.Guardian.UserId),
+                telegram.IsLinked(p.Guardian.Id), telegram.ViaChild.Contains(p.Guardian.Id),
                 childCounts.GetValueOrDefault(p.Guardian.Id)))];
     }
 }

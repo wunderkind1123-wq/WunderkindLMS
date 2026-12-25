@@ -40,7 +40,8 @@ public record StudentGuardianInput(
 
 /// <summary>O'quvchi kartochkasidagi bitta vasiy qatori (forma va ro'yxat uchun).</summary>
 /// <param name="HasAccount">Tizim akkaunti bormi (rol = <c>parent</c>).</param>
-/// <param name="TelegramLinked">Telegram Mini App'ga bog'langanmi.</param>
+/// <param name="TelegramLinked">Telegram orqali yetib borsa bo'ladimi: o'zi yoki farzandi orqali (<c>GuardianTelegram</c>).</param>
+/// <param name="TelegramViaChild">Faqat farzandi orqali bog'langan.</param>
 /// <param name="ChildrenCount">Shu vasiyga biriktirilgan farzandlar soni (uzishdan oldin ko'rinadi).</param>
 public record StudentGuardianDto(
     string GuardianId,
@@ -52,6 +53,7 @@ public record StudentGuardianDto(
     string? PassportUrl,
     bool HasAccount,
     bool TelegramLinked,
+    bool TelegramViaChild,
     int ChildrenCount);
 
 /// <summary>
@@ -88,7 +90,8 @@ public record GuardianChildRowDto(
 /// Ota-onalar ro'yxatining bitta qatori — endi <c>guardians</c> +
 /// <c>student_guardians</c> dan (P-1), telefon bo'yicha guruhlashdan emas.
 /// </summary>
-/// <param name="TelegramLinked">EduSchool'dagi "ilova o'rnatilgan" ning o'rnini bosadi.</param>
+/// <param name="TelegramLinked">EduSchool'dagi "ilova o'rnatilgan" ning o'rnini bosadi: o'zi yoki farzandi orqali.</param>
+/// <param name="TelegramViaChild">Faqat farzandi orqali bog'langan.</param>
 public record GuardianRowDto(
     string GuardianId,
     string FullName,
@@ -96,6 +99,7 @@ public record GuardianRowDto(
     string? Login,
     bool HasAccount,
     bool TelegramLinked,
+    bool TelegramViaChild,
     string? LastSeenAt,
     int ChildrenCount,
     List<GuardianChildRowDto> Children);
@@ -121,7 +125,7 @@ public sealed class GuardianListFilter
     /// <summary>Vasiylik turi — <c>father</c>, <c>mother</c>, ...</summary>
     public string? Relation { get; set; }
 
-    /// <summary>true = Telegram bog'langanlar, false = bog'lanmaganlar.</summary>
+    /// <summary>true = Telegram bog'langanlar (farzandi orqali ham), false = bog'lanmaganlar.</summary>
     public bool? Connected { get; set; }
 
     /// <summary>Farzand holati: <c>active</c> (sukut) | <c>archived</c> | <c>all</c>.</summary>

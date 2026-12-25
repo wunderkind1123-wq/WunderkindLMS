@@ -644,7 +644,7 @@ export function StudentFormModal({ open, onClose, onSubmit, initial, prefill, ti
                   </div>
                   {g.telegramLinked && (
                     <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
-                      <Send className="h-3 w-3" /> Telegram
+                      <Send className="h-3 w-3" /> {g.telegramViaChild ? 'Telegram: farzandi orqali' : 'Telegram'}
                     </span>
                   )}
                   {!g.isPrimary && (

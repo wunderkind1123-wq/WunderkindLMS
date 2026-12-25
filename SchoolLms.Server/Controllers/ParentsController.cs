@@ -128,7 +128,7 @@ public class ParentsController(AppDbContext db) : ControllerBase
             r.FullName,
             r.Phone,
             string.Join(", ", r.Children.Select(c => RelationLabel(c.Relation, c.RelationNote)).Distinct()),
-            r.TelegramLinked ? "bor" : "yo'q",
+            r.TelegramViaChild ? "farzandi orqali" : r.TelegramLinked ? "bor" : "yo'q",
             r.Login ?? "",
             r.ChildrenCount.ToString(),
             string.Join("; ", r.Children.Select(c => $"{c.FullName} ({c.ClassName})")),
@@ -158,7 +158,7 @@ public class ParentsController(AppDbContext db) : ControllerBase
     };
 
     /// <summary>
-    /// Filtrga mos vasiylar. To'rtta to'plamli so'rov — vasiy soniga bog'liq
+    /// Filtrga mos vasiylar. Faqat to'plamli so'rovlar — vasiy soniga bog'liq
     /// emas (N+1 yo'q): bog'lanishlar + o'quvchilar, vasiylar, akkauntlar,
     /// Telegram bog'lanishlari.
     /// </summary>
@@ -222,14 +222,10 @@ public class ParentsController(AppDbContext db) : ControllerBase
         var users = await db.Users.AsNoTracking()
             .Where(u => userIds.Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u, ct);
-        var linked = (await db.TelegramAccounts.AsNoTracking()
-                .Where(a => userIds.Contains(a.UserId))
-                .Select(a => a.UserId).ToListAsync(ct))
-            .ToHashSet(StringComparer.Ordinal);
+        var telegram = await GuardianTelegram.ForAsync(db, guardians, ct);
 
         if (f.Connected is { } connected)
-            guardians = [.. guardians.Where(g =>
-                (g.UserId is not null && linked.Contains(g.UserId)) == connected)];
+            guardians = [.. guardians.Where(g => telegram.IsLinked(g.Id) == connected)];
 
         var search = (f.Search ?? "").Trim();
         if (search.Length > 0)
@@ -265,7 +261,7 @@ public class ParentsController(AppDbContext db) : ControllerBase
                 return new GuardianRowDto(
                     g.Id, g.FullName, g.Phone,
                     user?.Email, user is not null,
-                    g.UserId is not null && linked.Contains(g.UserId),
+                    telegram.IsLinked(g.Id), telegram.ViaChild.Contains(g.Id),
                     user?.LastLoginAt,
                     children.Count,
                     [.. children

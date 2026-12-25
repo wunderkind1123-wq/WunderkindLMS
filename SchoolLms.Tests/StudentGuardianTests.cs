@@ -532,6 +532,84 @@ public class StudentGuardianTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.OK, legacy.StatusCode);
     }
 
+    /// <summary>
+    /// Oila farzandining logini bilan kiradi: vasiy ham "bog'langan", lekin "farzandi orqali" deb
+    /// ajratiladi. Ro'yxat, filtr, Excel va o'quvchi formasi bir xil javob beradi.
+    /// </summary>
+    [Fact]
+    public async Task Telegram_farzandi_orqali_ham_boglangan()
+    {
+        var tag = Tag();
+        using var admin = await fixture.Api.ClientAsAsync(Roles.Admin);
+        async Task<(string Student, string Guardian, string Phone)> Seed(string who)
+        {
+            var phone = NewPhone();
+            var payload = LegacyPayload(tag, phone);
+            payload["parentFullName"] = $"{who} {tag}";
+            var id = await CreateAsync(admin, payload);
+            return (id, await GuardianIdAsync(admin, id, phone), phone);
+        }
+
+        var viaBot = await Seed("Bot");
+        var viaAccount = await Seed("Akkaunt");
+        var ownPhone = await Seed("Raqam");
+        var ownAccount = await Seed("Vasiy");
+        var none = await Seed("Yoq");
+
+        await fixture.Api.WithDbAsync(async db =>
+        {
+            long Chat() => Random.Shared.NextInt64(1_000_000, long.MaxValue);
+            AppUser User(string who, string role)
+            {
+                var user = new AppUser { FullName = $"{who} {tag}", Role = role, Email = $"{who}.{tag}", PasswordHash = "x" };
+                db.Users.Add(user);
+                db.TelegramAccounts.Add(new TelegramAccount { TelegramUserId = Chat(), UserId = user.Id, DisplayName = who });
+                return user;
+            }
+
+            db.TelegramRegistrations.Add(new TelegramRegistration { StudentId = viaBot.Student, ChatId = Chat() });
+            db.TelegramRegistrations.Add(new TelegramRegistration
+            {
+                StudentId = ownPhone.Student, ChatId = Chat(), Phone = ownPhone.Phone.TrimStart('+'),
+            });
+            (await db.Students.FirstAsync(s => s.Id == viaAccount.Student)).UserId = User("bola", Roles.Student).Id;
+            (await db.Guardians.FirstAsync(g => g.Id == ownAccount.Guardian)).UserId = User("ota", "parent").Id;
+            await db.SaveChangesAsync();
+        });
+
+        static string Id(JsonElement r) => r.GetProperty("guardianId").GetString()!;
+        static (bool, bool) State(JsonElement r) =>
+            (r.GetProperty("telegramLinked").GetBoolean(), r.GetProperty("telegramViaChild").GetBoolean());
+
+        var expected = new Dictionary<string, (bool Linked, bool ViaChild)>
+        {
+            [viaBot.Guardian] = (true, true),
+            [viaAccount.Guardian] = (true, true),
+            [ownPhone.Guardian] = (true, false),
+            [ownAccount.Guardian] = (true, false),
+            [none.Guardian] = (false, false),
+        };
+        Assert.Equal(expected, (await RowsAsync(admin, $"{Parents}?search={tag}")).ToDictionary(Id, State));
+
+        var connected = await RowsAsync(admin, $"{Parents}?search={tag}&connected=true");
+        Assert.Equal(4, connected.Count);
+        Assert.DoesNotContain(connected, r => Id(r) == none.Guardian);
+        Assert.Equal(none.Guardian, Id(Assert.Single(await RowsAsync(admin, $"{Parents}?search={tag}&connected=false"))));
+
+        foreach (var seed in new[] { viaBot, viaAccount, ownPhone, ownAccount, none })
+            Assert.Equal(expected[seed.Guardian],
+                State(Assert.Single(await RowsAsync(admin, $"{Students}/{seed.Student}/guardians"))));
+
+        // Arxivdagi farzand orqali "bog'langan" bo'lmaydi.
+        await fixture.Api.WithDbAsync(async db =>
+        {
+            (await db.Students.FirstAsync(s => s.Id == viaBot.Student)).IsArchived = true;
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal((false, false), State(Assert.Single(
+            await RowsAsync(admin, $"{Parents}?search={tag}&state=archived"))));
+    }
+
     /// <summary>Arxivlangan o'quvchining vasiysi sukut bo'yicha ro'yxatda ko'rinmaydi.</summary>
     [Fact]
     public async Task Arxivdagi_farzand_sukut_boyicha_yashirinadi()
