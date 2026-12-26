@@ -39,6 +39,10 @@
 
 (app) {
 	encode zstd gzip
+	# Qabul testi: titul o'qish sahifasi /qabul-titul/ (2026-12-26, vaqtinchalik, parolli). Sahifada javoblar
+	# kaliti bor, shuning uchun fayllari va parol xeshi repoda EMAS: serverdagi caddy-data hajmida turadi.
+	# Papka bo'lmasa import hech narsa qo'shmaydi. O'chirish: papkani va shu qatorni olib tashlang.
+	import /data/qabul-titul/*.caddy
 	# Chatbot panel inside LMS (menu "Chatbot" embeds /chatbot/).
 	handle /chatbot* {
 		import chatbot
